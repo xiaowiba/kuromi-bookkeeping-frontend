@@ -67,6 +67,7 @@ const toHome = () => {
 
   .system-name {
     padding-left: 6px;
+    font-size: 16px;
     white-space: nowrap;
     transition: color 0.3s;
     line-height: 1.5;

@@ -185,22 +185,22 @@
         </div>
       </template>
 
-      <template #isNecessary>
+      <!-- <template #isNecessary>
         <div class="subject-query-radio-scroll">
           <a-radio-group
             v-model="filterFormModel.isNecessary"
-            :options="isNecessaryOptions"
+            :options="yesNoOptions"
             :disabled="loading"
             @change="handleIsNecessaryChange"
           />
         </div>
-      </template>
+      </template> -->
 
       <template #isReimburseOther>
         <div class="subject-query-radio-scroll">
           <a-radio-group
             v-model="filterFormModel.isReimburseOther"
-            :options="isNecessaryOptions"
+            :options="yesNoOptions"
             :disabled="loading"
             @change="handleIsReimburseOtherChange"
           />
@@ -211,7 +211,7 @@
         <div class="subject-query-radio-scroll">
           <a-radio-group
             v-model="filterFormModel.isAdvance"
-            :options="isNecessaryOptions"
+            :options="yesNoOptions"
             :disabled="loading"
             @change="handleIsAdvanceChange"
           />
@@ -258,7 +258,7 @@ interface Props {
   tagOptions: LabelValueState[]
   paymentMethodOptions: LabelValueState[]
   paymentAccountOptions: LabelValueState[]
-  isNecessaryOptions: LabelValueState[]
+  yesNoOptions: LabelValueState[]
   userQueryOptions: LabelValueState[]
   onSelectUser: (value?: string | number | null) => void
   isAdmin: boolean
@@ -354,12 +354,12 @@ const queryFormColumns: ColumnItem<ReportFilterForm>[] = reactive([
     field: 'paymentAccountId',
     span: { xs: 24, sm: 24, xxl: 24 },
   },
-  {
-    type: 'radio-group',
-    label: '是否必要',
-    field: 'isNecessary',
-    span: { xs: 24, sm: 8, xxl: 8 },
-  },
+  // {
+    // type: 'radio-group',
+    // label: '是否必要',
+    // field: 'isNecessary',
+    // span: { xs: 24, sm: 8, xxl: 8 },
+  // },
   {
     type: 'radio-group',
     label: '是否垫付',
@@ -556,9 +556,9 @@ const handlePaymentAccountChange = () => {
   triggerSearch()
 }
 
-const handleIsNecessaryChange = () => {
-  triggerSearch()
-}
+// const handleIsNecessaryChange = () => {
+  // triggerSearch()
+// }
 
 const handleIsReimburseOtherChange = () => {
   triggerSearch()

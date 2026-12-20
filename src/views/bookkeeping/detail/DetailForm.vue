@@ -25,7 +25,7 @@
  * @desc 完善明细表单职责说明和关键业务联动注释
  */
 import { Message } from '@arco-design/web-vue'
-import { computed, h, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useDetailUserOptions } from '../shared/useDetailUserOptions'
 import { addDetail, getDetail, updateDetail } from '@/apis/bookkeeping/detail'
 import { listSubject } from '@/apis/bookkeeping/subject'
@@ -95,14 +95,14 @@ const yesNoFallbackOptions: LabelValueState[] = [
   { label: '是', value: 1 },
   { label: '否', value: 0 },
 ]
-const isNecessaryOptions = computed<LabelValueState[]>(() => {
-  const options = common_yes_no.value?.length ? common_yes_no.value : yesNoFallbackOptions
-  return options.map((item) => ({
-    label: String(item.label ?? ''),
-    value: Number(item.value ?? 0),
-  }))
-})
-const necessaryFieldLabel = computed(() => (form.category === 'income' ? '是否必要收入' : '是否必要支出'))
+// const isNecessaryOptions = computed<LabelValueState[]>(() => {
+  // const options = common_yes_no.value?.length ? common_yes_no.value : yesNoFallbackOptions
+  // return options.map((item) => ({
+    // label: String(item.label ?? ''),
+    // value: Number(item.value ?? 0),
+  // }))
+// })
+// const necessaryFieldLabel = computed(() => (form.category === 'income' ? '是否必要收入' : '是否必要支出'))
 
 // 报销相关选项（复用 common_yes_no 字典）
 const isReimburseOtherOptions = computed<LabelValueState[]>(() => {
@@ -122,7 +122,7 @@ const [form, resetForm] = useResetReactive({
   paymentMethod: 'default',
   paymentAccountId: '',
   tagId: '',
-  isNecessary: 1,
+  // isNecessary: 1,
   isReimburseOther: 0,
   isAdvance: 0,
   hidden: 0,
@@ -223,15 +223,15 @@ const columns = computed<ColumnItem[]>(() => [
       options: paymentAccountOptions.value,
     },
   },
-  {
-    label: () => h('span', necessaryFieldLabel.value),
-    field: 'isNecessary',
-    type: 'radio-group',
-    span: 24,
-    props: {
-      options: isNecessaryOptions.value,
-    },
-  },
+  // {
+    // label: () => h('span', necessaryFieldLabel.value),
+    // field: 'isNecessary',
+    // type: 'radio-group',
+    // span: 24,
+    // props: {
+      // options: isNecessaryOptions.value,
+    // },
+  // },
   // ======== 报销相关字段 ========
   {
     label: '是否报销他人',
@@ -444,7 +444,7 @@ const save = async () => {
       detailDate: form.detailDate,
       paymentMethod: form.paymentMethod,
       paymentAccountId: form.paymentAccountId ? form.paymentAccountId : null,
-      isNecessary: Number(form.isNecessary ?? 1),
+      // isNecessary: Number(form.isNecessary ?? 1),
       isReimburseOther: form.category === 'expense' ? Number(form.isReimburseOther ?? 0) : 0,
       isAdvance: (form.category === 'expense' && form.isReimburseOther !== 1) ? Number(form.isAdvance ?? 0) : 0,
       remark: form.remark,
@@ -543,11 +543,26 @@ const onUpdate = async (id: string) => {
   data.paymentMethod = data.paymentMethod || 'default'
   data.paymentAccountId = data.paymentAccountId ? String(data.paymentAccountId) : ''
   data.tagId = data.tagId || ''
-  data.isNecessary = Number(data.isNecessary ?? 1)
+  // data.isNecessary = Number(data.isNecessary ?? 1)
   form.category = data.subjectCategory || ''
   await new Promise((resolve) => setTimeout(resolve, 0))
-  const { isReimbursed: _ignoredReimbursed, ...detailForm } = data
-  Object.assign(form, detailForm)
+  // const { isReimbursed: _ignoredReimbursed, ...detailForm } = data
+  // Object.assign(form, detailForm)
+  // 只回填保存所需字段，避免将服务端保留的历史分类带回表单。
+  Object.assign(form, {
+    userId: data.userId,
+    subjectId: data.subjectId,
+    tagId: data.tagId,
+    name: data.name,
+    amount: data.amount,
+    detailDate: data.detailDate,
+    paymentMethod: data.paymentMethod,
+    paymentAccountId: data.paymentAccountId,
+    isAdvance: data.isAdvance,
+    isReimburseOther: data.isReimburseOther,
+    remark: data.remark,
+    hidden: data.hidden,
+  })
   if (form.subjectId) {
     await loadSubjectTagOptions(form.subjectId, form.tagId)
   }

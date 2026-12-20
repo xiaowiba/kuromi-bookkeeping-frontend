@@ -109,15 +109,15 @@
                   />
                 </div>
               </template>
-              <template #isNecessary>
+              <!-- <template #isNecessary>
                 <div class="subject-query-radio-scroll">
                   <a-radio-group
                     v-model="filterForm.isNecessary"
-                    :options="isNecessaryQueryOptions"
+                    :options="yesNoQueryOptions"
                     @change="handleIsNecessaryQueryChange"
                   />
                 </div>
-              </template>
+              </template> -->
               <template #timeFilter>
                 <div class="detail-time-filter">
                   <a-radio-group
@@ -366,7 +366,7 @@ const createDefaultFilterForm = () => {
     tagId: '',
     paymentMethod: '',
     paymentAccountId: '',
-    isNecessary: '',
+    // isNecessary: '',
     remark: '',
     timeMode: DETAIL_DEFAULT_TIME_MODE as DetailTimeMode,
     datePreset: DETAIL_DEFAULT_DATE_PRESET as DetailDatePreset,
@@ -416,7 +416,7 @@ function syncSelectedCandidate() {
 const {
   paymentMethodQueryOptions,
   paymentAccountQueryOptions,
-  isNecessaryQueryOptions,
+  // yesNoQueryOptions,
   subjectQueryOptions,
   tagQueryOptions,
   categoryQueryOptions,
@@ -460,11 +460,11 @@ const commonQueryColumns = createCommonQueryColumns({
     useRadioGroup: true,
     onChange: handlePaymentAccountQueryChange,
   },
-  isNecessary: {
-    span: 24,
-    useRadioGroup: true,
-    onChange: handleIsNecessaryQueryChange,
-  },
+  // isNecessary: {
+    // span: 24,
+    // useRadioGroup: true,
+    // onChange: handleIsNecessaryQueryChange,
+  // },
 })
 
 // 表单列结构配置定义
@@ -479,10 +479,10 @@ const queryFormColumns = computed<ColumnItem[]>(() => [
   commonQueryColumns.tagColumn,
   commonQueryColumns.paymentMethodColumn,
   commonQueryColumns.paymentAccountColumn,
-  {
-    ...commonQueryColumns.isNecessaryColumn,
-    span: 8,
-  },
+  // {
+    // ...commonQueryColumns.isNecessaryColumn,
+    // span: 8,
+  // },
   {
     type: 'input',
     label: '明细名称',
@@ -527,9 +527,9 @@ function handlePaymentAccountQueryChange() {
   loadCandidates()
 }
 
-function handleIsNecessaryQueryChange() {
-  loadCandidates()
-}
+// function handleIsNecessaryQueryChange() {
+  // loadCandidates()
+// }
 
 // 时间过滤相关处理函数
 const applyTimeRangeToQuery = (options: {
@@ -664,9 +664,9 @@ async function loadCandidates() {
     if (exactCandidateAmount.value != null) {
       params.candidateAmount = exactCandidateAmount.value
     }
-    if (filterForm.isNecessary !== '') {
-      params.isNecessary = Number(filterForm.isNecessary)
-    }
+    // if (filterForm.isNecessary !== '') {
+      // params.isNecessary = Number(filterForm.isNecessary)
+    // }
     if (filterForm.startDate && filterForm.endDate) {
       params.startDate = filterForm.startDate
       params.endDate = filterForm.endDate

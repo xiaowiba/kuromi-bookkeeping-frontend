@@ -72,15 +72,15 @@
               />
             </div>
           </template>
-          <template #isNecessary>
+          <!-- <template #isNecessary>
             <div class="bill-query-radio-scroll">
               <a-radio-group
                 v-model="queryForm.isNecessary"
-                :options="isNecessaryQueryOptions"
+                :options="yesNoQueryOptions"
                 @change="triggerQuerySearch"
               />
             </div>
-          </template>
+          </template> -->
           <template #hidden>
             <div class="bill-query-radio-scroll">
               <a-radio-group
@@ -252,7 +252,7 @@ const createDefaultBillQueryForm = (): T.BillFilterForm => ({
   tagId: '',
   paymentMethod: '',
   paymentAccountId: '',
-  isNecessary: '',
+  // isNecessary: '',
   isReimburseOther: '',
   isAdvance: '',
   userId: currentUserId.value,
@@ -272,7 +272,7 @@ const {
   categoryQueryOptions,
   paymentMethodQueryOptions,
   paymentAccountQueryOptions,
-  isNecessaryQueryOptions,
+  // yesNoQueryOptions,
   subjectQueryOptions,
   tagQueryOptions,
 } = useBookkeepingCommonFilters({
@@ -323,11 +323,11 @@ const commonQueryColumns = createCommonQueryColumns({
     useRadioGroup: true,
     onChange: triggerQuerySearch,
   },
-  isNecessary: {
-    span: { xs: 24, sm: 8, xxl: 8 },
-    useRadioGroup: true,
-    onChange: triggerQuerySearch,
-  },
+  // isNecessary: {
+    // span: { xs: 24, sm: 8, xxl: 8 },
+    // useRadioGroup: true,
+    // onChange: triggerQuerySearch,
+  // },
   isReimburseOther: {
     span: { xs: 24, sm: 8, xxl: 8 },
     useRadioGroup: true,
@@ -366,7 +366,7 @@ const queryFormColumns: ColumnItem[] = [
   commonQueryColumns.tagColumn,
   commonQueryColumns.paymentMethodColumn,
   commonQueryColumns.paymentAccountColumn,
-  commonQueryColumns.isNecessaryColumn,
+  // commonQueryColumns.isNecessaryColumn,
   commonQueryColumns.isAdvanceColumn,
   commonQueryColumns.isReimburseOtherColumn,
   {
@@ -614,9 +614,9 @@ function buildBaseQuery(): T.BillQuery {
   if (queryForm.paymentAccountId) {
     query.paymentAccountId = queryForm.paymentAccountId
   }
-  if (queryForm.isNecessary !== '' && queryForm.isNecessary !== null && queryForm.isNecessary !== undefined) {
-    query.isNecessary = Number(queryForm.isNecessary)
-  }
+  // if (queryForm.isNecessary !== '' && queryForm.isNecessary !== null && queryForm.isNecessary !== undefined) {
+    // query.isNecessary = Number(queryForm.isNecessary)
+  // }
   if (queryForm.isReimburseOther !== '' && queryForm.isReimburseOther !== null && queryForm.isReimburseOther !== undefined) {
     query.isReimburseOther = Number(queryForm.isReimburseOther)
   }

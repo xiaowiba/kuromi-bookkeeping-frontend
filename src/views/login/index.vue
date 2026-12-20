@@ -127,7 +127,13 @@ const tenantStore = useTenantStore()
 
 const title = computed(() => appStore.getTitle())
 const logo = computed(() => appStore.getLogo())
-const copyrightText = computed(() => `${appStore.getCopyright()} ${APP_DISPLAY_VERSION}${appStore.getForRecord() ? ` | ${appStore.getForRecord()}` : ''}`)
+// 站点配置异步加载，缺失的版权和备案信息不占位。
+const copyrightText = computed(() => {
+  const copyright = appStore.getCopyright()?.trim()
+  const beian = appStore.getForRecord()?.trim()
+  const summary = [copyright, APP_DISPLAY_VERSION].filter(Boolean).join(' ')
+  return [summary, beian].filter(Boolean).join(' | ')
+})
 const isDark = computed(() => appStore.theme === 'dark')
 
 const isEmailLogin = ref(false)

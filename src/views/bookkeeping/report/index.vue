@@ -17,7 +17,7 @@
         :tag-options="dashboardTagOptions"
         :payment-method-options="dashboardPaymentMethodOptions"
         :payment-account-options="dashboardPaymentAccountOptions"
-        :is-necessary-options="dashboardIsNecessaryOptions"
+        :yes-no-options="dashboardYesNoOptions"
         :user-query-options="dashboardUserQueryOptions"
         :on-select-user="setDashboardSelectedUser"
         :loading="dashboardLoading"
@@ -176,7 +176,7 @@ const {
   categoryOptions: dashboardCategoryOptions,
   paymentMethodOptions: dashboardPaymentMethodOptions,
   paymentAccountOptions: dashboardPaymentAccountOptions,
-  isNecessaryOptions: dashboardIsNecessaryOptions,
+  yesNoOptions: dashboardYesNoOptions,
   subjectOptions: dashboardSubjectOptions,
   tagQueryOptions: dashboardTagOptions,
   loadFilterOptions: loadDashboardFilterOptions,
@@ -266,9 +266,9 @@ const buildDetailRouteQueryFromTagRank = (payload: T.ReportTagRankItemResp) => {
   if (dashboardQuery.paymentAccountId) {
     routeQuery.paymentAccountId = String(dashboardQuery.paymentAccountId)
   }
-  if (dashboardQuery.isNecessary !== '' && dashboardQuery.isNecessary !== null && dashboardQuery.isNecessary !== undefined) {
-    routeQuery.isNecessary = String(dashboardQuery.isNecessary)
-  }
+  // if (dashboardQuery.isNecessary !== '' && dashboardQuery.isNecessary !== null && dashboardQuery.isNecessary !== undefined) {
+    // routeQuery.isNecessary = String(dashboardQuery.isNecessary)
+  // }
   if (dashboardQuery.isReimburseOther !== '' && dashboardQuery.isReimburseOther !== null && dashboardQuery.isReimburseOther !== undefined) {
     routeQuery.isReimburseOther = String(dashboardQuery.isReimburseOther)
   }
@@ -310,9 +310,9 @@ const appendDashboardRouteQuery = (
   if (dashboardQuery.paymentAccountId) {
     routeQuery.paymentAccountId = String(dashboardQuery.paymentAccountId)
   }
-  if (dashboardQuery.isNecessary !== '' && dashboardQuery.isNecessary !== null && dashboardQuery.isNecessary !== undefined) {
-    routeQuery.isNecessary = String(dashboardQuery.isNecessary)
-  }
+  // if (dashboardQuery.isNecessary !== '' && dashboardQuery.isNecessary !== null && dashboardQuery.isNecessary !== undefined) {
+    // routeQuery.isNecessary = String(dashboardQuery.isNecessary)
+  // }
   if (dashboardQuery.hidden !== '' && dashboardQuery.hidden !== null && dashboardQuery.hidden !== undefined) {
     routeQuery.hidden = String(dashboardQuery.hidden)
   }

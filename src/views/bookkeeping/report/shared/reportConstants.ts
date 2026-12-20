@@ -95,7 +95,7 @@ export const createReportFilterForm = (
     tagId: '',
     paymentMethod: '',
     paymentAccountId: '',
-    isNecessary: '',
+    // isNecessary: '',
     isReimburseOther: '',
     isAdvance: '',
     userScope,

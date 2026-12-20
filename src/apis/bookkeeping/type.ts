@@ -118,7 +118,7 @@ export interface DetailResp {
   paymentAccountId?: string
   paymentAccountName?: string
   paymentAccountDeleted?: boolean
-  isNecessary: number
+  // isNecessary: number
   /** 是否垫付（0：否；1：是） */
   isAdvance: number
   /** 是否报销他人（0：否；1：是） */
@@ -167,7 +167,7 @@ export interface DetailQuery {
   paymentAccountId?: string
   unselectedTagOnly?: boolean
   paymentMethod?: string
-  isNecessary?: number | string
+  // isNecessary?: number | string
   /** 是否垫付 */
   isAdvance?: number | string
   /** 是否报销他人 */
@@ -336,7 +336,7 @@ export interface ReportQuery {
   tagId?: string
   paymentMethod?: string
   paymentAccountId?: string
-  isNecessary?: number | string
+  // isNecessary?: number | string
   isReimburseOther?: number | string
   isAdvance?: number | string
   userId?: string
@@ -351,7 +351,7 @@ export interface BillQuery {
   tagId?: string
   paymentMethod?: string
   paymentAccountId?: string
-  isNecessary?: number | string
+  // isNecessary?: number | string
   isReimburseOther?: number | string
   isAdvance?: number | string
   userId?: string
@@ -376,7 +376,7 @@ export interface BillFilterForm {
   tagId: string
   paymentMethod: string
   paymentAccountId: string
-  isNecessary: number | string
+  // isNecessary: number | string
   isReimburseOther: number | string
   isAdvance: number | string
   userId: string
@@ -460,7 +460,7 @@ export interface ReportFilterForm {
   tagId: string
   paymentMethod: string
   paymentAccountId: string
-  isNecessary: number | string
+  // isNecessary: number | string
   isReimburseOther: number | string
   isAdvance: number | string
   userScope: ReportUserScope
@@ -477,7 +477,7 @@ export interface ReportCalendarFilterForm {
   tagId: string
   paymentMethod: string
   paymentAccountId: string
-  isNecessary: number | string
+  // isNecessary: number | string
   isReimburseOther: number | string
   isAdvance: number | string
   userId: string
@@ -603,7 +603,7 @@ export interface ReportRankingTableResp {
   paymentAccountId?: string
   paymentAccountName?: string
   paymentAccountDeleted?: boolean
-  isNecessary: number
+  // isNecessary: number
   isAdvance: number
   isReimburseOther: number
   isReimbursed: number
@@ -713,7 +713,7 @@ export interface ReportCalendarDayDetailItemResp {
   paymentAccountId?: string
   paymentAccountName?: string
   paymentAccountDeleted?: boolean
-  isNecessary: number
+  // isNecessary: number
   userId: string
   userName: string
   amount: number

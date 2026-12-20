@@ -73,7 +73,24 @@
         </div>
       </div>
 
-      <div class="mobile-detail-hero__summary">
+      <div v-if="loading" class="mobile-detail-hero__summary" role="status" aria-label="统计加载中">
+        <div
+          v-for="scope in ['actual', 'total']"
+          :key="scope"
+          class="mobile-detail-hero__summary-row"
+          :class="`mobile-detail-hero__summary-row--${scope}`"
+          aria-hidden="true"
+        >
+          <span class="mobile-detail-hero__summary-caption summary-placeholder">&nbsp;</span>
+          <div class="mobile-detail-hero__summary-metrics">
+            <article v-for="column in 3" :key="column" class="mobile-detail-hero__summary-item">
+              <span class="summary-placeholder">&nbsp;</span>
+              <strong class="summary-placeholder">&nbsp;</strong>
+            </article>
+          </div>
+        </div>
+      </div>
+      <div v-else class="mobile-detail-hero__summary">
         <!-- 实际口径（重点行）：已剔除「已关联报销方的垫付方」明细，反映真实财务数据；条数并入口径标签 -->
         <div class="mobile-detail-hero__summary-row mobile-detail-hero__summary-row--actual">
           <span class="mobile-detail-hero__summary-caption">实际 · {{ statistics.actualTotalCount }} 笔</span>
@@ -290,14 +307,14 @@
                     >
                       {{ formatPaymentAccountName(item.paymentAccountName, item.paymentAccountDeleted) }}
                     </t-tag>
-                    <t-tag
+                    <!-- <t-tag
                       class="mobile-detail-row__payment-tag"
                       size="small"
                       variant="light"
                       :theme="isNecessaryTheme(item.isNecessary)"
                     >
                       {{ isNecessaryLabel(item.isNecessary) }}
-                    </t-tag>
+                    </t-tag> -->
                     <t-tag
                       v-for="tag in buildReimburseTags(item)"
                       :key="`${item.id}-${tag.key}`"
@@ -469,7 +486,7 @@
                 </t-tag>
               </strong>
             </div>
-            <div class="mobile-bottom-sheet__detail-row">
+            <!-- <div class="mobile-bottom-sheet__detail-row">
               <span>是否必要</span>
               <strong class="mobile-bottom-sheet__detail-tag-wrap">
                 <t-tag
@@ -481,7 +498,7 @@
                   {{ isNecessaryLabel(activeDetail.isNecessary) }}
                 </t-tag>
               </strong>
-            </div>
+            </div> -->
             <div
               v-if="buildReimburseTags(activeDetail).length"
               class="mobile-bottom-sheet__detail-row"
@@ -1018,9 +1035,9 @@ const buildLinkedDetailInfo = (detail?: DetailResp | null): MobileLinkedDetailIn
   ]
 }
 
-const isNecessaryLabel = (value: number) => (Number(value) === 1 ? '必要' : '非必要')
+// const isNecessaryLabel = (value: number) => (Number(value) === 1 ? '必要' : '非必要')
 
-const isNecessaryTheme = (value: number) => (Number(value) === 1 ? 'success' : 'default')
+// const isNecessaryTheme = (value: number) => (Number(value) === 1 ? 'success' : 'default')
 
 const subjectCategoryTheme = (value: string) => {
   if (value === 'expense' || value === '1') return 'danger'
@@ -1163,7 +1180,7 @@ onUnmounted(() => {
 .mobile-detail-hero__month-strip {
   position: relative;
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) 72px auto;
+  grid-template-columns: minmax(max-content, 72px) minmax(max-content, 1fr) minmax(max-content, 72px) auto;
   gap: 10px;
   align-items: center;
   margin-top: 6px;
@@ -1189,7 +1206,7 @@ onUnmounted(() => {
   justify-content: center;
   height: 34px;
   min-height: 34px;
-  padding: 0 12px;
+  padding: 0 4px;
   box-sizing: border-box;
   border: none;
   border-radius: 14px;
@@ -1198,7 +1215,8 @@ onUnmounted(() => {
 }
 
 .mobile-detail-hero__month-text {
-  font-size: 17px;
+  font-size: 14px;
+  white-space: nowrap;
   font-weight: 800;
   line-height: 1.1;
 }
@@ -1226,6 +1244,18 @@ onUnmounted(() => {
 /* 单组口径（实际 / 全部）：口径标签在上，三项金额在下 */
 .mobile-detail-hero__summary-row {
   min-width: 0;
+}
+
+.summary-placeholder {
+  width: 3em;
+  max-width: 100%;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+strong.summary-placeholder,
+.mobile-detail-hero__summary-caption.summary-placeholder {
+  width: 5em;
 }
 
 /* 口径标签，条数并入其中，避免单独占用金额格宽度 */

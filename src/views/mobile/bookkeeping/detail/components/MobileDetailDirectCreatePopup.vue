@@ -183,7 +183,7 @@
             </t-button>
           </div>
 
-          <div class="mobile-field">
+          <!-- <div class="mobile-field">
             <label class="mobile-field__label">{{ necessaryFieldLabel }}</label>
             <div class="mobile-direct-create__necessary-group" role="radiogroup" :aria-label="necessaryFieldLabel">
               <t-button
@@ -201,7 +201,7 @@
                 {{ item.label }}
               </t-button>
             </div>
-          </div>
+          </div> -->
 
           <div class="mobile-field">
             <label class="mobile-field__label">备注</label>
@@ -593,13 +593,13 @@ const yesNoFallbackOptions = [
   { label: '是', value: 1 },
   { label: '否', value: 0 },
 ]
-const isNecessaryOptions = computed(() => {
-  const options = commonYesNo.value?.length ? commonYesNo.value : yesNoFallbackOptions
-  return options.map((item) => ({
-    label: String(item.label ?? ''),
-    value: Number(item.value ?? 0),
-  }))
-})
+// const isNecessaryOptions = computed(() => {
+  // const options = commonYesNo.value?.length ? commonYesNo.value : yesNoFallbackOptions
+  // return options.map((item) => ({
+    // label: String(item.label ?? ''),
+    // value: Number(item.value ?? 0),
+  // }))
+// })
 const isAdvanceOptions = computed(() => {
   const options = commonYesNo.value?.length ? commonYesNo.value : yesNoFallbackOptions
   return options.map((item) => ({
@@ -618,7 +618,7 @@ const createDefaultForm = () => ({
   detailDate: getToday(),
   paymentMethod: 'default',
   paymentAccountId: '',
-  isNecessary: 1,
+  // isNecessary: 1,
   isAdvance: 0,
   isReimburseOther: 0,
   linkedDetailId: '',
@@ -628,7 +628,7 @@ const createDefaultForm = () => ({
 
 const form = reactive(createDefaultForm())
 
-const necessaryFieldLabel = computed(() => (form.category === 'income' ? '是否必要收入' : '是否必要支出'))
+// const necessaryFieldLabel = computed(() => (form.category === 'income' ? '是否必要收入' : '是否必要支出'))
 const isExpenseCategory = computed(() => form.category === 'expense')
 const isAdvanceFieldLocked = computed(() =>
   isUpdate.value && (!!form.linkedDetailId || Number(form.isReimburseOther) === 1),
@@ -777,7 +777,7 @@ const fillFormByDetail = async (id: string) => {
     detailDate: data.detailDate || getToday(),
     paymentMethod: data.paymentMethod || 'default',
     paymentAccountId: data.paymentAccountId ? String(data.paymentAccountId) : '',
-    isNecessary: Number(data.isNecessary ?? 1),
+    // isNecessary: Number(data.isNecessary ?? 1),
     isAdvance: Number(data.isAdvance ?? 0) === 1 ? 1 : 0,
     isReimburseOther: Number(data.isReimburseOther ?? 0) === 1 ? 1 : 0,
     linkedDetailId: data.linkedDetailId ? String(data.linkedDetailId) : '',
@@ -971,10 +971,10 @@ const validateForm = () => {
     mobileToast.warning('请选择支付账号')
     return false
   }
-  if (form.isNecessary !== 0 && form.isNecessary !== 1) {
-    mobileToast.warning('请选择是否必要')
-    return false
-  }
+  // if (form.isNecessary !== 0 && form.isNecessary !== 1) {
+    // mobileToast.warning('请选择是否必要')
+    // return false
+  // }
   if (remark.length > MAX_DETAIL_REMARK_LENGTH) {
     mobileToast.warning(`备注最多 ${MAX_DETAIL_REMARK_LENGTH} 个字`)
     return false
@@ -995,7 +995,7 @@ const handleSubmit = async () => {
     detailDate: form.detailDate,
     paymentMethod: form.paymentMethod,
     paymentAccountId: form.paymentAccountId ? form.paymentAccountId : null,
-    isNecessary: Number(form.isNecessary ?? 1),
+    // isNecessary: Number(form.isNecessary ?? 1),
     isAdvance: isExpense && Number(form.isReimburseOther) !== 1 && Number(form.isAdvance) === 1 ? 1 : 0,
     isReimburseOther: isExpense && Number(form.isReimburseOther) === 1 ? 1 : 0,
     remark: String(form.remark || '').trim(),

@@ -186,6 +186,10 @@ const createDefaultForm = () => ({
   detailDate: new Date().toISOString().slice(0, 10),
   remark: '',
   hidden: 0,
+  paymentMethod: undefined as string | undefined,
+  paymentAccountId: undefined as string | undefined,
+  isAdvance: undefined as number | undefined,
+  isReimburseOther: undefined as number | undefined,
 })
 
 const form = reactive(createDefaultForm())
@@ -267,7 +271,16 @@ const loadSubjectTagOptions = async (subjectId?: string | number, selectedTagId?
 const fillFormByDetail = async (id: string) => {
   const { data } = await getDetail(id)
   Object.assign(form, createDefaultForm(), {
-    ...data,
+    // ...data,
+    // 保留支付信息和报销角色，不将完整详情透传到保存请求。
+    userId: data.userId,
+    subjectId: data.subjectId,
+    name: data.name,
+    remark: data.remark,
+    paymentMethod: data.paymentMethod,
+    paymentAccountId: data.paymentAccountId,
+    isAdvance: data.isAdvance,
+    isReimburseOther: data.isReimburseOther,
     category: data.subjectCategory || '',
     tagId: data.tagId ? String(data.tagId) : '',
     amount: data.amount != null ? String(Math.abs(Number(data.amount))) : '',
@@ -318,7 +331,17 @@ const handleSubmit = async () => {
   submitting.value = true
   try {
     const payload = {
-      ...form,
+      // ...form,
+      category: form.category,
+      subjectId: form.subjectId,
+      name: form.name,
+      remark: form.remark,
+      detailDate: form.detailDate,
+      hidden: form.hidden,
+      paymentMethod: form.paymentMethod,
+      paymentAccountId: form.paymentAccountId,
+      isAdvance: form.isAdvance,
+      isReimburseOther: form.isReimburseOther,
       tagId: form.tagId ? form.tagId : null,
       amount: Number(form.amount),
       userId: isAdmin.value ? form.userId : userStore.userInfo.id,

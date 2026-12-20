@@ -182,9 +182,9 @@ export const buildReportQuery = (
   if (form.paymentAccountId) {
     query.paymentAccountId = form.paymentAccountId
   }
-  if (form.isNecessary !== '' && form.isNecessary !== null && form.isNecessary !== undefined) {
-    query.isNecessary = Number(form.isNecessary)
-  }
+  // if (form.isNecessary !== '' && form.isNecessary !== null && form.isNecessary !== undefined) {
+    // query.isNecessary = Number(form.isNecessary)
+  // }
   if (form.isReimburseOther !== '' && form.isReimburseOther !== null && form.isReimburseOther !== undefined) {
     query.isReimburseOther = Number(form.isReimburseOther)
   }

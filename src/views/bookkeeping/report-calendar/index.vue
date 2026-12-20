@@ -81,15 +81,15 @@
             </div>
           </template>
 
-          <template #isNecessary>
+          <!-- <template #isNecessary>
             <div class="subject-query-radio-scroll">
               <a-radio-group
                 v-model="queryForm.isNecessary"
-                :options="isNecessaryQueryOptions"
+                :options="yesNoQueryOptions"
                 @change="triggerSearch"
               />
             </div>
-          </template>
+          </template> -->
 
           <template #viewMode>
             <a-radio-group
@@ -338,9 +338,9 @@
                         {{ formatPaymentAccountName(item.paymentAccountName, item.paymentAccountDeleted) }}
                       </a-tag>
                       <a-tag v-if="item.tagName" size="small" color="arcoblue">{{ item.tagName }}</a-tag>
-                      <a-tag size="small" :color="item.isNecessary === 1 ? 'green' : 'gray'">
+                      <!-- <a-tag size="small" :color="item.isNecessary === 1 ? 'green' : 'gray'">
                         {{ item.isNecessary === 1 ? '必要' : '非必要' }}
-                      </a-tag>
+                      </a-tag> -->
                       <a-tag
                         v-for="tag in buildDayDetailReimburseTags(item)"
                         :key="`${item.id}-${tag.key}`"
@@ -448,7 +448,7 @@ const {
   tagQueryOptions,
   paymentMethodQueryOptions,
   paymentAccountQueryOptions,
-  isNecessaryQueryOptions,
+  // yesNoQueryOptions,
   loadCommonFilterOptions,
   createCommonQueryColumns,
 } = useBookkeepingCommonFilters({
@@ -459,7 +459,7 @@ const {
     subjectAll: '全部科目',
     paymentAll: '全部',
     paymentAccountAll: '全部账号',
-    isNecessaryAll: '全部',
+    // isNecessaryAll: '全部',
   },
 })
 
@@ -473,9 +473,9 @@ const {
  * 4. 第四行：标签
  * 5. 第五行：支付方式
  * 6. 第六行：支付账号
- * 7. 第七行：是否必要
- * 8. 第八行：是否报销他人
- * 9. 第九行：是否垫付
+ * 7. 是否垫付
+ * 8. 是否报销他人
+ * 两项筛选均保留独立的查询条件。
  */
 const commonQueryColumns = createCommonQueryColumns({
   user: {
@@ -517,12 +517,12 @@ const commonQueryColumns = createCommonQueryColumns({
     placeholder: '请选择支付账号',
     onChange: () => triggerSearch(),
   },
-  isNecessary: {
-    span: { xs: 24, sm: 8, xxl: 8 },
-    useRadioGroup: true,
-    placeholder: '请选择是否必要',
-    onChange: () => triggerSearch(),
-  },
+  // isNecessary: {
+    // span: { xs: 24, sm: 8, xxl: 8 },
+    // useRadioGroup: true,
+    // placeholder: '请选择是否必要',
+    // onChange: () => triggerSearch(),
+  // },
   isReimburseOther: {
     span: { xs: 24, sm: 8, xxl: 8 },
     useRadioGroup: true,
@@ -552,7 +552,7 @@ const queryFormColumns: ColumnItem[] = reactive([
   commonQueryColumns.tagColumn,
   commonQueryColumns.paymentMethodColumn,
   commonQueryColumns.paymentAccountColumn,
-  commonQueryColumns.isNecessaryColumn,
+  // commonQueryColumns.isNecessaryColumn,
   commonQueryColumns.isAdvanceColumn,
   commonQueryColumns.isReimburseOtherColumn,
 ])
@@ -762,9 +762,9 @@ const buildCalendarQuery = (overrides: Partial<T.ReportCalendarQuery> = {}): T.R
   if (queryForm.paymentAccountId) {
     query.paymentAccountId = queryForm.paymentAccountId
   }
-  if (queryForm.isNecessary !== '' && queryForm.isNecessary !== null && queryForm.isNecessary !== undefined) {
-    query.isNecessary = Number(queryForm.isNecessary)
-  }
+  // if (queryForm.isNecessary !== '' && queryForm.isNecessary !== null && queryForm.isNecessary !== undefined) {
+    // query.isNecessary = Number(queryForm.isNecessary)
+  // }
   if (queryForm.isReimburseOther !== '' && queryForm.isReimburseOther !== null && queryForm.isReimburseOther !== undefined) {
     query.isReimburseOther = Number(queryForm.isReimburseOther)
   }

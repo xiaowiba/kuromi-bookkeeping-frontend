@@ -36,7 +36,7 @@ interface CommonFilterForm {
   tagId?: string
   paymentMethod?: string
   paymentAccountId?: string
-  isNecessary?: string | number
+  // isNecessary?: string | number
   isReimburseOther?: string | number
   isAdvance?: string | number
 }
@@ -49,7 +49,7 @@ interface CommonFilterLabels {
   subjectAll?: string
   paymentAll?: string
   paymentAccountAll?: string
-  isNecessaryAll?: string
+  // isNecessaryAll?: string
 }
 
 interface CommonFilterColumnConfig {
@@ -69,7 +69,7 @@ interface CreateCommonQueryColumnsOptions {
   tag?: CommonFilterColumnConfig
   paymentMethod?: CommonFilterColumnConfig
   paymentAccount?: CommonFilterColumnConfig
-  isNecessary?: CommonFilterColumnConfig
+  // isNecessary?: CommonFilterColumnConfig
   isReimburseOther?: CommonFilterColumnConfig
   isAdvance?: CommonFilterColumnConfig
 }
@@ -167,8 +167,9 @@ export const useBookkeepingCommonFilters = <TForm extends CommonFilterForm>(
     ...paymentAccounts.value.map((item) => ({ label: item.name, value: String(item.id) })),
   ])
 
-  const isNecessaryQueryOptions = computed<LabelValueState[]>(() => [
-    createAllOption(labels?.isNecessaryAll ?? '全部'),
+  // 垫付和报销他人共用是否选项，不依赖已停用的必要性筛选。
+  const yesNoQueryOptions = computed<LabelValueState[]>(() => [
+    createAllOption('全部'),
     ...((common_yes_no.value?.length ? common_yes_no.value : YES_NO_FALLBACK_OPTIONS).map(normalizeOption)),
   ])
 
@@ -316,12 +317,12 @@ export const useBookkeepingCommonFilters = <TForm extends CommonFilterForm>(
       allowClear: true,
       allowSearch: true,
     })
-    const isNecessaryConfig = resolveColumnConfig(columnOptions.isNecessary, {
-      label: '是否必要',
-      placeholder: '请选择是否必要',
-      allowClear: true,
-      allowSearch: false,
-    })
+    // const isNecessaryConfig = resolveColumnConfig(columnOptions.isNecessary, {
+      // label: '是否必要',
+      // placeholder: '请选择是否必要',
+      // allowClear: true,
+      // allowSearch: false,
+    // })
     const isReimburseOtherConfig = resolveColumnConfig(columnOptions.isReimburseOther, {
       label: '是否报销他人',
       placeholder: '全部',
@@ -431,21 +432,21 @@ export const useBookkeepingCommonFilters = <TForm extends CommonFilterForm>(
       },
     }
 
-    const isNecessaryColumn: ColumnItem = {
-      type: isNecessaryConfig.useRadioGroup ? 'radio-group' : 'select',
-      label: isNecessaryConfig.label,
-      field: 'isNecessary',
-      span: isNecessaryConfig.span ?? { xs: 24, sm: 8, xxl: 6 },
-      props: {
-        get options() {
-          return isNecessaryQueryOptions.value
-        },
-        placeholder: isNecessaryConfig.placeholder,
-        allowClear: isNecessaryConfig.allowClear,
-        allowSearch: isNecessaryConfig.allowSearch,
-        onChange: isNecessaryConfig.onChange,
-      },
-    }
+    // const isNecessaryColumn: ColumnItem = {
+      // type: isNecessaryConfig.useRadioGroup ? 'radio-group' : 'select',
+      // label: isNecessaryConfig.label,
+      // field: 'isNecessary',
+      // span: isNecessaryConfig.span ?? { xs: 24, sm: 8, xxl: 6 },
+      // props: {
+        // get options() {
+          // return yesNoQueryOptions.value
+        // },
+        // placeholder: isNecessaryConfig.placeholder,
+        // allowClear: isNecessaryConfig.allowClear,
+        // allowSearch: isNecessaryConfig.allowSearch,
+        // onChange: isNecessaryConfig.onChange,
+      // },
+    // }
 
     // 是否报销他人筛选
     const isReimburseOtherColumn: ColumnItem = {
@@ -455,7 +456,7 @@ export const useBookkeepingCommonFilters = <TForm extends CommonFilterForm>(
       span: isReimburseOtherConfig.span ?? { xs: 24, sm: 8, xxl: 6 },
       props: {
         get options() {
-          return isNecessaryQueryOptions.value
+          return yesNoQueryOptions.value
         },
         allowClear: isReimburseOtherConfig.allowClear,
         allowSearch: isReimburseOtherConfig.allowSearch,
@@ -472,7 +473,7 @@ export const useBookkeepingCommonFilters = <TForm extends CommonFilterForm>(
       span: isAdvanceConfig.span ?? { xs: 24, sm: 8, xxl: 6 },
       props: {
         get options() {
-          return isNecessaryQueryOptions.value
+          return yesNoQueryOptions.value
         },
         allowClear: isAdvanceConfig.allowClear,
         allowSearch: isAdvanceConfig.allowSearch,
@@ -488,7 +489,7 @@ export const useBookkeepingCommonFilters = <TForm extends CommonFilterForm>(
       tagColumn,
       paymentMethodColumn,
       paymentAccountColumn,
-      isNecessaryColumn,
+      // isNecessaryColumn,
       isReimburseOtherColumn,
       isAdvanceColumn,
     }
@@ -526,7 +527,7 @@ export const useBookkeepingCommonFilters = <TForm extends CommonFilterForm>(
     categoryQueryOptions,
     paymentMethodQueryOptions,
     paymentAccountQueryOptions,
-    isNecessaryQueryOptions,
+    yesNoQueryOptions,
     subjectQueryOptions,
     tagQueryOptions,
     clearSubjectSelection,

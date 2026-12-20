@@ -58,15 +58,15 @@
               />
             </div>
           </template>
-          <template #isNecessary>
+          <!-- <template #isNecessary>
             <div class="subject-query-radio-scroll">
               <a-radio-group
                 v-model="queryForm.isNecessary"
-                :options="isNecessaryQueryOptions"
+                :options="yesNoQueryOptions"
                 @change="handleIsNecessaryQueryChange"
               />
             </div>
-          </template>
+          </template> -->
           <template #timeFilter>
             <div class="detail-time-filter">
               <a-radio-group
@@ -254,14 +254,14 @@
           {{ formatPaymentAccountName(record.paymentAccountName, record.paymentAccountDeleted) }}
         </a-tag>
       </template>
-      <template #isNecessary="{ record }">
+      <!-- <template #isNecessary="{ record }">
         <a-tag
           size="small"
           :color="record.isNecessary === 1 ? 'green' : 'gray'"
         >
           {{ record.isNecessary === 1 ? '必要' : '非必要' }}
         </a-tag>
-      </template>
+      </template> -->
       <template #reimburseStatus="{ record }">
         <a-tooltip
           v-if="record.linkedDetailId"
@@ -484,7 +484,7 @@ const createDefaultDetailQueryForm = () => {
     unselectedTagOnly: false,
     paymentMethod: '',
     paymentAccountId: '',
-    isNecessary: '',
+    // isNecessary: '',
     isReimburseOther: '',
     isAdvance: '',
     isReimbursed: '',
@@ -518,7 +518,7 @@ const {
   isAdmin,
   paymentMethodQueryOptions,
   paymentAccountQueryOptions,
-  isNecessaryQueryOptions,
+  // yesNoQueryOptions,
   subjectQueryOptions: subjectOptions,
   tagQueryOptions: baseTagQueryOptions,
   clearSubjectSelection,
@@ -710,8 +710,8 @@ const applyDetailRouteQuery = async () => {
   queryForm.paymentMethod = getSingleRouteQueryValue(route.query.paymentMethod)
   queryForm.paymentAccountId = getSingleRouteQueryValue(route.query.paymentAccountId)
   // 通用“是/否”筛选项的选项值是字符串，路由回填也保留字符串，避免 radio-group 因类型不一致无法选中。
-  const isNecessary = getSingleRouteQueryValue(route.query.isNecessary)
-  queryForm.isNecessary = isNecessary
+  // const isNecessary = getSingleRouteQueryValue(route.query.isNecessary)
+  // queryForm.isNecessary = isNecessary
   const isReimburseOther = getSingleRouteQueryValue(route.query.isReimburseOther)
   queryForm.isReimburseOther = isReimburseOther
   const isAdvance = getSingleRouteQueryValue(route.query.isAdvance)
@@ -844,9 +844,9 @@ const handlePaymentAccountQueryChange = () => {
   triggerQuerySearch()
 }
 
-const handleIsNecessaryQueryChange = () => {
-  triggerQuerySearch()
-}
+// const handleIsNecessaryQueryChange = () => {
+  // triggerQuerySearch()
+// }
 
 const handleIsReimburseOtherQueryChange = () => {
   triggerQuerySearch()
@@ -885,7 +885,7 @@ const handleSortModeChange = (value: string | number | boolean) => {
  * 5. 第五行：标签
  * 6. 第六行：支付方式
  * 7. 第七行：支付账号
- * 8. 第八行：是否必要
+ * 8. 垫付与报销他人筛选使用通用是否选项
  * 9. 第九行：明细名称
  * 10. 第十行：是否隐藏（仅管理员可见）
  */
@@ -922,11 +922,11 @@ const commonQueryColumns = createCommonQueryColumns({
     useRadioGroup: true,
     onChange: handlePaymentAccountQueryChange,
   },
-  isNecessary: {
-    span: { xs: 24, sm: 8, xxl: 8 },
-    useRadioGroup: true,
-    onChange: handleIsNecessaryQueryChange,
-  },
+  // isNecessary: {
+    // span: { xs: 24, sm: 8, xxl: 8 },
+    // useRadioGroup: true,
+    // onChange: handleIsNecessaryQueryChange,
+  // },
   isReimburseOther: {
     span: { xs: 24, sm: 8, xxl: 8 },
     useRadioGroup: true,
@@ -980,7 +980,7 @@ const queryFormColumns: ColumnItem[] = reactive([
   commonQueryColumns.tagColumn,
   commonQueryColumns.paymentMethodColumn,
   commonQueryColumns.paymentAccountColumn,
-  commonQueryColumns.isNecessaryColumn,
+  // commonQueryColumns.isNecessaryColumn,
   commonQueryColumns.isAdvanceColumn,
   commonQueryColumns.isReimburseOtherColumn,
   {
@@ -1015,11 +1015,11 @@ const buildDetailQuery = () => {
   if (!query.id) {
     delete (query as typeof query & { id?: string }).id
   }
-  if (query.isNecessary !== '' && query.isNecessary !== null && query.isNecessary !== undefined) {
-    query.isNecessary = Number(query.isNecessary)
-  } else {
-    delete (query as typeof query & { isNecessary?: string | number }).isNecessary
-  }
+  // if (query.isNecessary !== '' && query.isNecessary !== null && query.isNecessary !== undefined) {
+    // query.isNecessary = Number(query.isNecessary)
+  // } else {
+    // delete (query as typeof query & { isNecessary?: string | number }).isNecessary
+  // }
   if (query.isReimburseOther !== '' && query.isReimburseOther !== null && query.isReimburseOther !== undefined) {
     query.isReimburseOther = Number(query.isReimburseOther)
   } else {
@@ -1165,14 +1165,14 @@ const columns = computed<TableInstance['columns']>(() => [
     align: 'center',
     show: true,
   },
-  {
-    title: '必要',
-    dataIndex: 'isNecessary',
-    slotName: 'isNecessary',
-    width: 60,
-    align: 'center',
-    show: true,
-  },
+  // {
+    // title: '必要',
+    // dataIndex: 'isNecessary',
+    // slotName: 'isNecessary',
+    // width: 60,
+    // align: 'center',
+    // show: true,
+  // },
   {
     title: '报销状态',
     dataIndex: 'reimburseStatus',

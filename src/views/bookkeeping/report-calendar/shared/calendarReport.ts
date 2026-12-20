@@ -73,7 +73,7 @@ export const createDefaultReportCalendarForm = (): T.ReportCalendarFilterForm =>
   tagId: '',
   paymentMethod: '',
   paymentAccountId: '',
-  isNecessary: '',
+  // isNecessary: '',
   isReimburseOther: '',
   isAdvance: '',
   userId: '',

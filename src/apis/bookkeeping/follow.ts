@@ -53,3 +53,13 @@ export function listSwitchableAccounts() {
 export function toggleAllowSwitch(followId: string | number, allowSwitch: boolean) {
   return http.put(`${BASE_URL}/toggle-switch/${followId}`, { allowSwitch })
 }
+
+/**
+ * 动态查询当前可见活跃家庭记账成员选项（自动排除系统超管与无活动闲置账号，支持未来新家庭成员零改代码接入）
+ *
+ * @author Wangsongsong
+ * @date 2026-12-25
+ */
+export function listFamilyMemberOptions() {
+  return http.get<LabelValueState[]>(`${BASE_URL}/family-member-options`)
+}

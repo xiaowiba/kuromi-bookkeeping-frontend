@@ -1,5 +1,16 @@
 <template>
   <div class="gi_page workplace-page">
+    <div class="workplace-scope-toolbar">
+      <span class="workplace-scope-toolbar__caption">工作台统计视角：</span>
+      <a-radio-group
+        v-model="workplaceScope"
+        type="button"
+        size="small"
+      >
+        <a-radio value="ACTUAL">我的实际收支</a-radio>
+        <a-radio value="FAMILY_EXTERNAL">全家对外收支</a-radio>
+      </a-radio-group>
+    </div>
     <div class="workplace-grid">
       <section class="workplace-grid__welcome">
         <Welcome :scope-label="scopeLabel" :period-label="periodLabel" />
@@ -63,32 +74,47 @@ const dashboardSections = ref<Record<WorkplaceDashboardSection['key'], T.ReportD
 
 const periodLabel = '全部 / 本月 / 上月'
 const currentUserId = computed(() => String(userStore.userInfo.id ?? ''))
-const scopeLabel = '当前用户'
+const workplaceScope = ref<'ACTUAL' | 'FAMILY_EXTERNAL'>('ACTUAL')
+const scopeLabel = computed(() =>
+  workplaceScope.value === 'FAMILY_EXTERNAL' ? '全家对外收支' : '我的实际收支',
+)
 const ALL_TIME_START_DATE = '1970-01-01'
 const ALL_TIME_END_DATE = '2099-12-31'
 const currentMonthEndDate = computed(() => dayjs().endOf('month').format('YYYY-MM-DD'))
 
+const buildWorkplaceScopeBase = (userId: string): Partial<T.ReportQuery> => {
+  if (workplaceScope.value === 'FAMILY_EXTERNAL') {
+    return {
+      statisticsScope: 'FAMILY_EXTERNAL',
+    }
+  }
+  return {
+    userId,
+    statisticsScope: 'ACTUAL',
+  }
+}
+
 const createAllTimeQuery = (userId: string): T.ReportQuery => ({
-  userId,
+  ...buildWorkplaceScopeBase(userId),
   startDate: ALL_TIME_START_DATE,
   endDate: ALL_TIME_END_DATE,
   privacyMode: privacyStore.isPrivacyMode,
 })
 
 const createAllTrendBaseQuery = (userId: string): T.ReportQuery => ({
-  userId,
+  ...buildWorkplaceScopeBase(userId),
   privacyMode: privacyStore.isPrivacyMode,
 })
 
 const createAllTrendQuery = (userId: string, startDate: string): T.ReportQuery => ({
-  userId,
+  ...buildWorkplaceScopeBase(userId),
   startDate,
   endDate: currentMonthEndDate.value,
   privacyMode: privacyStore.isPrivacyMode,
 })
 
 const createPresetQuery = (userId: string, datePreset: T.ReportDatePreset): T.ReportQuery => ({
-  userId,
+  ...buildWorkplaceScopeBase(userId),
   datePreset,
   privacyMode: privacyStore.isPrivacyMode,
 })
@@ -185,7 +211,7 @@ const trendSections = computed<WorkplaceDashboardSection[]>(() => [
 ])
 
 watch(
-  () => [currentUserId.value, privacyStore.isPrivacyMode] as const,
+  () => [currentUserId.value, privacyStore.isPrivacyMode, workplaceScope.value] as const,
   ([userId]) => {
     if (!userId) {
       dashboardSections.value = createEmptySectionMap()
@@ -200,6 +226,20 @@ watch(
 <style scoped lang="scss">
 .workplace-page {
   // padding 由全局 .gi_page 统一提供，不再单独覆盖
+}
+
+.workplace-scope-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  &__caption {
+    font-size: 13px;
+    color: var(--color-text-2);
+    font-weight: 500;
+  }
 }
 
 .workplace-grid {

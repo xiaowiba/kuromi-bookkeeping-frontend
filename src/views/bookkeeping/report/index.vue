@@ -20,6 +20,8 @@
         :yes-no-options="dashboardYesNoOptions"
         :user-query-options="dashboardUserQueryOptions"
         :on-select-user="setDashboardSelectedUser"
+        :on-select-scope="setDashboardStatisticsScope"
+        :on-change-family-members="setDashboardFamilyMemberIds"
         :loading="dashboardLoading"
         @search="handleSearch"
         @reset="handleReset"
@@ -30,7 +32,7 @@
       <ReportSummaryCards :overview="dashboard.overview" :loading="dashboardLoading" />
       <ReportReimbursementRoleCard
         :summary="dashboard.reimbursementRoleSummary"
-        :all-user-scope="dashboardFilterForm.userScope === 'all'"
+        :all-user-scope="dashboardFilterForm.userScope === 'all' || dashboardFilterForm.statisticsScope === 'FAMILY_EXTERNAL'"
         :loading="dashboardLoading"
         @drilldown="handleReimbursementRoleDrilldown"
       />
@@ -145,12 +147,15 @@ import Chart from '@/components/Chart/index.vue'
 import type * as T from '@/apis/bookkeeping/type'
 import { getReportDashboard, getReportTagRankBySubject } from '@/apis/bookkeeping/report'
 import { usePrivacyStore } from '@/stores'
+import {
+  DETAIL_ROUTE_SOURCE_REPORT_REIMBURSEMENT_ROLE,
+  DETAIL_ROUTE_SOURCE_REPORT_TAG_RANK,
+  serializeFamilyMemberIdsQuery,
+} from '@/views/bookkeeping/shared/detailTime'
 
 defineOptions({ name: 'BookkeepingReport' })
 
 const DETAIL_ROUTE_PATH = '/bookkeeping/detail'
-const DETAIL_ROUTE_SOURCE_REPORT_TAG_RANK = 'reportTagRank'
-const DETAIL_ROUTE_SOURCE_REPORT_REIMBURSEMENT_ROLE = 'reportReimbursementRole'
 const DETAIL_TAG_MODE_EXACT = 'exact'
 const DETAIL_TAG_MODE_UNSELECTED = 'unselected'
 
@@ -182,6 +187,8 @@ const {
   loadFilterOptions: loadDashboardFilterOptions,
   resetFilters: resetDashboardFilters,
   setSelectedUser: setDashboardSelectedUser,
+  setStatisticsScope: setDashboardStatisticsScope,
+  setFamilyMemberIds: setDashboardFamilyMemberIds,
   buildDashboardQuery,
 } = useReportFilters()
 
@@ -254,6 +261,13 @@ const buildDetailRouteQueryFromTagRank = (payload: T.ReportTagRankItemResp) => {
   if (dashboardFilterForm.timeMode === 'preset' && dashboardFilterForm.datePreset && dashboardFilterForm.datePreset !== 'custom') {
     routeQuery.datePreset = dashboardFilterForm.datePreset
   }
+  if (dashboardQuery.statisticsScope) {
+    routeQuery.statisticsScope = dashboardQuery.statisticsScope
+  }
+  const serializedMembers = serializeFamilyMemberIdsQuery(dashboardQuery.familyMemberIds)
+  if (dashboardQuery.statisticsScope === 'FAMILY_EXTERNAL' && serializedMembers) {
+    routeQuery.familyMemberIds = serializedMembers
+  }
   if (dashboardQuery.userId) {
     routeQuery.userId = String(dashboardQuery.userId)
   }
@@ -291,6 +305,13 @@ const appendDashboardRouteQuery = (
 ) => {
   const dashboardQuery = buildDashboardQuery()
 
+  if (dashboardQuery.statisticsScope) {
+    routeQuery.statisticsScope = dashboardQuery.statisticsScope
+  }
+  const serializedMembers = serializeFamilyMemberIdsQuery(dashboardQuery.familyMemberIds)
+  if (dashboardQuery.statisticsScope === 'FAMILY_EXTERNAL' && serializedMembers) {
+    routeQuery.familyMemberIds = serializedMembers
+  }
   if (dashboardQuery.userId) {
     routeQuery.userId = String(dashboardQuery.userId)
   }

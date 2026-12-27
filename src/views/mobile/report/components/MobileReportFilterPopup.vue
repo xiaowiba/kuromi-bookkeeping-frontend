@@ -106,6 +106,38 @@
       </div>
 
       <div class="mobile-field">
+        <label class="mobile-field__label">统计口径</label>
+        <div class="mobile-report-filter-popup__chips">
+          <button
+            v-for="sc in popupScopeOptions"
+            :key="sc.value"
+            type="button"
+            class="mobile-chip"
+            :class="{ 'is-active': filterFormModel.statisticsScope === sc.value }"
+            @click="handlePopupScopeSelect(sc.value)"
+          >
+            {{ sc.label }}
+          </button>
+        </div>
+      </div>
+
+      <div v-if="filterFormModel.statisticsScope === 'FAMILY_EXTERNAL'" class="mobile-field">
+        <label class="mobile-field__label">计入家庭成员（多选）</label>
+        <div class="mobile-report-filter-popup__user-chip-group">
+          <button
+            v-for="item in userSelectOptions"
+            :key="`fam-${String(item.value)}`"
+            type="button"
+            class="mobile-report-filter-popup__user-chip"
+            :class="{ 'is-active': filterFormModel.familyMemberIds?.includes(String(item.value)) }"
+            @click="togglePopupFamilyMember(String(item.value))"
+          >
+            {{ item.label }}
+          </button>
+        </div>
+      </div>
+
+      <div v-else class="mobile-field">
         <label class="mobile-field__label">用户范围</label>
         <div class="mobile-report-filter-popup__chips">
           <button
@@ -114,7 +146,7 @@
             type="button"
             class="mobile-chip"
             :class="{ 'is-active': filterFormModel.userScope === item.value }"
-            @click="filterFormModel.userScope = item.value as any"
+            @click="handlePopupUserScopeSelect(item.value as any)"
           >
             {{ item.label }}
           </button>
@@ -362,6 +394,45 @@ const paymentPickerVisible = ref(false)
 const calendarVisible = ref(false)
 const calendarValue = ref<Date[]>([])
 const filterFormModel = reactive(props.filterForm)
+
+const popupScopeOptions: Array<{ label: string; value: T.StatisticsScope }> = [
+  { label: '账户实际负担', value: 'ACTUAL' },
+  { label: '全家对外收支', value: 'FAMILY_EXTERNAL' },
+  { label: '账户原始流水', value: 'LEDGER' },
+]
+
+const handlePopupScopeSelect = (scope: T.StatisticsScope) => {
+  filterFormModel.statisticsScope = scope
+  if (scope === 'FAMILY_EXTERNAL') {
+    filterFormModel.userScope = 'family'
+    filterFormModel.userId = ''
+    if (!filterFormModel.familyMemberIds?.length && props.userSelectOptions.length) {
+      filterFormModel.familyMemberIds = props.userSelectOptions.map((u) => String(u.value))
+    }
+  } else if (filterFormModel.userScope === 'family') {
+    filterFormModel.userScope = 'current'
+  }
+}
+
+const handlePopupUserScopeSelect = (scope: T.ReportUserScope) => {
+  filterFormModel.userScope = scope
+  if (scope === 'family') {
+    handlePopupScopeSelect('FAMILY_EXTERNAL')
+  } else if (filterFormModel.statisticsScope === 'FAMILY_EXTERNAL') {
+    filterFormModel.statisticsScope = 'ACTUAL'
+  }
+}
+
+const togglePopupFamilyMember = (memberId: string) => {
+  const current = filterFormModel.familyMemberIds ?? []
+  const exists = current.includes(memberId)
+  if (exists && current.length <= 1) {
+    return
+  }
+  filterFormModel.familyMemberIds = exists
+    ? current.filter((id) => id !== memberId)
+    : [...current, memberId]
+}
 
 const selectedCategoryLabel = computed(() => {
   const current = props.categoryOptions.find((item) => String(item.value) === String(filterFormModel.category))

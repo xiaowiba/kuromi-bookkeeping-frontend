@@ -16,6 +16,35 @@
 
       <div class="mobile-report-hero__user-group">
         <button
+          v-for="scopeItem in mobileScopeOptions"
+          :key="scopeItem.value"
+          type="button"
+          class="mobile-report-hero__user-chip"
+          :class="{ 'is-active': filterForm.statisticsScope === scopeItem.value }"
+          @click="handleScopeChange(scopeItem.value)"
+        >
+          {{ scopeItem.label }}
+        </button>
+      </div>
+
+      <div
+        v-if="filterForm.statisticsScope === 'FAMILY_EXTERNAL'"
+        class="mobile-report-hero__user-group"
+      >
+        <button
+          v-for="member in userSelectOptions"
+          :key="`fam-${String(member.value)}`"
+          type="button"
+          class="mobile-report-hero__user-chip"
+          :class="{ 'is-active': filterForm.familyMemberIds.includes(String(member.value)) }"
+          @click="handleToggleFamilyMember(String(member.value))"
+        >
+          ✓ {{ member.label }}
+        </button>
+      </div>
+
+      <div v-else class="mobile-report-hero__user-group">
+        <button
           v-for="item in userChipOptions"
           :key="String(item.value)"
           type="button"
@@ -97,10 +126,17 @@ const {
   userSelectOptions,
   paymentAccountOptions,
   loadFilterOptions,
-  resetFilters,
   setSelectedUser,
+  setStatisticsScope,
+  setFamilyMemberIds,
   buildDashboardQuery,
 } = useReportFilters()
+
+const mobileScopeOptions: Array<{ label: string; value: T.StatisticsScope }> = [
+  { label: '账户实际', value: 'ACTUAL' },
+  { label: '全家对外', value: 'FAMILY_EXTERNAL' },
+  { label: '原始流水', value: 'LEDGER' },
+]
 
 /** 过滤掉"自定义"选项 */
 const filteredDatePresetOptions = computed(() =>
@@ -138,11 +174,15 @@ const { trendOption, categoryOption, subjectRankOption, tagRankOption, paymentMe
 )
 
 const resolveUserText = () => {
+  if (filterForm.statisticsScope === 'FAMILY_EXTERNAL') {
+    return `全家对外(${filterForm.familyMemberIds.length || userSelectOptions.value.length}人)`
+  }
+  const scopePrefix = filterForm.statisticsScope === 'LEDGER' ? '原始流水·' : '实际·'
   if (filterForm.userScope === 'all') {
-    return '全部用户'
+    return `${scopePrefix}全部用户`
   }
   const matched = userSelectOptions.value.find((item) => String(item.value) === String(filterForm.userId))
-  return matched?.label || '当前用户'
+  return `${scopePrefix}${matched?.label || '当前用户'}`
 }
 
 const resolveAccountText = () => {
@@ -187,6 +227,24 @@ const handlePresetChange = async (preset: T.ReportDatePreset) => {
  */
 const handleUserChange = async (userId: string) => {
   setSelectedUser(userId || null)
+  await loadDashboard()
+}
+
+const handleScopeChange = async (scope: T.StatisticsScope) => {
+  if (filterForm.statisticsScope === scope) return
+  setStatisticsScope(scope)
+  await loadDashboard()
+}
+
+const handleToggleFamilyMember = async (memberId: string) => {
+  const exists = filterForm.familyMemberIds.includes(memberId)
+  const nextIds = exists
+    ? filterForm.familyMemberIds.filter((id) => id !== memberId)
+    : [...filterForm.familyMemberIds, memberId]
+  if (!setFamilyMemberIds(nextIds)) {
+    mobileToast.warning('至少保留勾选一位家庭成员')
+    return
+  }
   await loadDashboard()
 }
 

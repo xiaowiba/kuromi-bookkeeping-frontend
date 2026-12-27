@@ -11,7 +11,15 @@
           <button
             type="button"
             class="mobile-detail-hero__chip"
-            :class="{ 'is-active': !query.userId }"
+            :class="{ 'is-active': query.statisticsScope === 'FAMILY_EXTERNAL' }"
+            @click="handleFamilyExternalMode"
+          >
+            全家对外
+          </button>
+          <button
+            type="button"
+            class="mobile-detail-hero__chip"
+            :class="{ 'is-active': query.statisticsScope !== 'FAMILY_EXTERNAL' && !query.userId }"
             @click="handleUserFilterChange('')"
           >
             全部
@@ -19,7 +27,7 @@
           <button
             type="button"
             class="mobile-detail-hero__chip"
-            :class="{ 'is-active': query.userId === currentUserId }"
+            :class="{ 'is-active': query.statisticsScope !== 'FAMILY_EXTERNAL' && query.userId === currentUserId }"
             @click="handleUserFilterChange(currentUserId)"
           >
             {{ userStore.userInfo.nickname }}
@@ -29,12 +37,30 @@
             :key="item.value"
             type="button"
             class="mobile-detail-hero__chip"
-            :class="{ 'is-active': String(query.userId) === String(item.value) }"
+            :class="{ 'is-active': query.statisticsScope !== 'FAMILY_EXTERNAL' && String(query.userId) === String(item.value) }"
             @click="handleUserFilterChange(String(item.value))"
           >
             {{ item.label }}
           </button>
         </div>
+      </div>
+
+      <!-- 全家对外模式下动态家庭成员多选胶囊条 -->
+      <div
+        v-if="query.statisticsScope === 'FAMILY_EXTERNAL' && userOptions.length"
+        class="mobile-detail-hero__member-bar"
+      >
+        <span class="mobile-detail-hero__member-caption">计入成员：</span>
+        <button
+          v-for="member in userOptions"
+          :key="`fam-${member.value}`"
+          type="button"
+          class="mobile-detail-hero__member-pill"
+          :class="{ 'is-selected': query.familyMemberIds.includes(String(member.value)) }"
+          @click="toggleFamilyMemberChip(String(member.value))"
+        >
+          {{ member.label }}
+        </button>
       </div>
 
       <div class="mobile-detail-hero__month-strip">
@@ -91,8 +117,36 @@
         </div>
       </div>
       <div v-else class="mobile-detail-hero__summary">
+        <!-- 全家对外口径重点行 -->
+        <div
+          v-if="query.statisticsScope === 'FAMILY_EXTERNAL'"
+          class="mobile-detail-hero__summary-row mobile-detail-hero__summary-row--actual"
+        >
+          <span class="mobile-detail-hero__summary-caption">
+            全家对外 · {{ statistics.externalRecordCount ?? 0 }} 笔
+          </span>
+          <div class="mobile-detail-hero__summary-metrics">
+            <article class="mobile-detail-hero__summary-item">
+              <span>收入</span>
+              <strong class="is-income">¥{{ formatNumber(statistics.externalTotalIncome ?? 0) }}</strong>
+            </article>
+            <article class="mobile-detail-hero__summary-item">
+              <span>支出</span>
+              <strong class="is-expense">¥{{ formatNumber(statistics.externalTotalExpense ?? 0) }}</strong>
+            </article>
+            <article class="mobile-detail-hero__summary-item">
+              <span>结余</span>
+              <strong :class="(statistics.externalBalance ?? 0) >= 0 ? 'is-income' : 'is-expense'">
+                {{ formatBalanceNumber(statistics.externalBalance ?? 0) }}
+              </strong>
+            </article>
+          </div>
+        </div>
         <!-- 实际口径（重点行）：已剔除「已关联报销方的垫付方」明细，反映真实财务数据；条数并入口径标签 -->
-        <div class="mobile-detail-hero__summary-row mobile-detail-hero__summary-row--actual">
+        <div
+          v-else
+          class="mobile-detail-hero__summary-row mobile-detail-hero__summary-row--actual"
+        >
           <span class="mobile-detail-hero__summary-caption">实际 · {{ statistics.actualTotalCount }} 笔</span>
           <div class="mobile-detail-hero__summary-metrics">
             <article class="mobile-detail-hero__summary-item">
@@ -111,7 +165,7 @@
             </article>
           </div>
         </div>
-        <!-- 全部口径（弱化行）：含垫付在内的原始口径；条数并入口径标签 -->
+        <!-- 全部口径（弱化行）：含垫付/内部划转在内的原始流水口径 -->
         <div class="mobile-detail-hero__summary-row mobile-detail-hero__summary-row--total">
           <span class="mobile-detail-hero__summary-caption">全部 · {{ statistics.totalCount }} 笔</span>
           <div class="mobile-detail-hero__summary-metrics">
@@ -165,7 +219,11 @@
       <div class="mobile-detail-filter__grid">
         <div class="mobile-field">
           <label class="mobile-field__label">记账用户</label>
-          <select v-model="query.userId" class="mobile-select">
+          <select
+            v-model="query.userId"
+            class="mobile-select"
+            @change="handleFilterPanelUserChange"
+          >
             <option value="">全部用户</option>
             <option v-for="item in userOptions" :key="item.value" :value="item.value">
               {{ item.label }}
@@ -239,6 +297,15 @@
           >
             退出
           </button>
+          <button
+            v-if="query.statisticsScope !== 'LEDGER'"
+            type="button"
+            class="mobile-detail-ledger__action"
+            :class="{ 'is-warning': query.excludeFilteredOut }"
+            @click="toggleExcludeFilteredOut"
+          >
+            {{ query.excludeFilteredOut ? '显示全部' : '隐已抵消' }}
+          </button>
           <button type="button" class="mobile-detail-ledger__action" @click="loadData">
             刷新
           </button>
@@ -264,6 +331,7 @@
               class="mobile-detail-row is-clickable"
               :class="{
                 'is-hidden': privacyStore.isPrivacyMode && item.hidden === 1,
+                'is-excluded': item.excludedInScope,
               }"
               @click="handleRowClick(item)"
             >
@@ -533,6 +601,13 @@
                 </span>
               </strong>
             </div>
+            <div
+              v-if="activeDetail.transferId"
+              class="mobile-bottom-sheet__detail-row"
+            >
+              <span>内部转账</span>
+              <strong>{{ activeDetail.transferPeerSummary || '已建立内部转账关联' }}</strong>
+            </div>
             <div class="mobile-bottom-sheet__detail-row">
               <span>备注</span>
               <strong>{{ activeDetail.remark || '无' }}</strong>
@@ -544,6 +619,36 @@
           </p>
 
           <div class="mobile-bottom-sheet__stack">
+            <t-button
+              v-if="canLinkTransferActiveDetail"
+              block
+              size="large"
+              variant="outline"
+              class="mobile-bottom-sheet__action"
+              @click="handleOpenLinkTransfer"
+            >
+              关联内部转账
+            </t-button>
+            <t-button
+              v-if="activeDetail?.transferId"
+              block
+              size="large"
+              variant="outline"
+              class="mobile-bottom-sheet__action"
+              @click="handleOpenViewTransfer"
+            >
+              查看转账组
+            </t-button>
+            <t-button
+              v-if="canUnlinkTransferActiveDetail"
+              block
+              size="large"
+              variant="outline"
+              class="mobile-bottom-sheet__action mobile-bottom-sheet__action--danger"
+              @click="handleUnlinkActiveTransfer"
+            >
+              解除转账
+            </t-button>
             <t-button
               v-if="canDeleteActiveDetail"
               block
@@ -572,6 +677,12 @@
         </div>
       </div>
     </t-popup>
+
+    <InternalTransferModal
+      ref="internalTransferModalRef"
+      :source-detail="transferTargetDetail"
+      @link-success="loadData"
+    />
   </div>
 </template>
 
@@ -627,13 +738,17 @@
  */
 import { Modal } from '@arco-design/web-vue'
 import dayjs from 'dayjs'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BookkeepingSubjectIcon from '@/components/BookkeepingSubjectIcon/index.vue'
+import InternalTransferModal from '@/views/bookkeeping/detail/InternalTransferModal.vue'
 import MobilePageSkeleton from '@/views/mobile/components/MobilePageSkeleton.vue'
 import { type DetailResp, deleteDetail, getDetailStatistics, listMobileDetail } from '@/apis/bookkeeping/detail'
+import { unlinkInternalTransfer } from '@/apis/bookkeeping/internal-transfer'
+import type { DetailStatisticsResp, StatisticsScope } from '@/apis/bookkeeping/type'
 import { useDict } from '@/hooks/app'
 import { useAppStore, usePrivacyStore, useUserStore } from '@/stores'
+import { absCents, centsToNumber, toCents } from '@/utils/amountDecimal'
 import has from '@/utils/has'
 import mittBus from '@/utils/mitt'
 import { mobileToast } from '@/utils/mobile-toast'
@@ -680,7 +795,7 @@ const details = ref<DetailResp[]>([])
  * @author Wangsongsong
  * @date 2026-08-24
  */
-const createDefaultStatistics = () => ({
+const createDefaultStatistics = (): DetailStatisticsResp => ({
   // 实际口径：已剔除「已关联报销方的垫付方」明细
   actualTotalExpense: 0,
   actualTotalIncome: 0,
@@ -691,12 +806,19 @@ const createDefaultStatistics = () => ({
   totalIncome: 0,
   netIncome: 0,
   totalCount: 0,
+  // 全家对外口径：剔除成员集合内内部转账与重复报销
+  externalTotalExpense: 0,
+  externalTotalIncome: 0,
+  externalBalance: 0,
+  externalRecordCount: 0,
 })
 
 const statistics = ref(createDefaultStatistics())
 const showBackTop = ref(false)
 const actionPopupVisible = ref(false)
 const activeDetail = ref<DetailResp | null>(null)
+const transferTargetDetail = ref<DetailResp | null>(null)
+const internalTransferModalRef = ref<InstanceType<typeof InternalTransferModal>>()
 const BACK_TOP_VISIBILITY_HEIGHT = 360
 
 const getPageScrollTop = () => {
@@ -729,6 +851,9 @@ const query = reactive({
   category: '',
   userId: currentUserId.value,
   name: '',
+  statisticsScope: 'ACTUAL' as StatisticsScope,
+  familyMemberIds: [] as string[],
+  excludeFilteredOut: false,
 })
 
 const resetMonthToCurrent = () => {
@@ -750,6 +875,7 @@ const isCurrentMonth = computed(() => query.month === getCurrentMonth())
 const currentMonthText = computed(() => dayjs(`${query.month}-01`).format('YYYY年M月'))
 const canUpdateDetail = computed(() => has.hasPermOr(['bookkeeping:detail:update']))
 const canDeleteDetail = computed(() => has.hasPermOr(['bookkeeping:detail:delete']))
+const canTransferDetail = computed(() => has.hasPermOr(['bookkeeping:detail:transfer']))
 const canEditActiveDetail = computed(() => {
   if (!activeDetail.value) return false
   return canUpdateDetail.value && String(activeDetail.value.userId) === currentUserId.value
@@ -758,18 +884,53 @@ const canDeleteActiveDetail = computed(() => {
   if (!activeDetail.value) return false
   return canDeleteDetail.value && String(activeDetail.value.userId) === currentUserId.value
 })
-const canOperateActiveDetail = computed(() => canEditActiveDetail.value || canDeleteActiveDetail.value)
+const canLinkTransferActiveDetail = computed(() => {
+  const cur = activeDetail.value
+  if (!cur || !canTransferDetail.value) return false
+  return (
+    !cur.transferId
+    && !cur.linkedDetailId
+    && Number(cur.isAdvance) !== 1
+    && Number(cur.isReimburseOther) !== 1
+    && Number(cur.hidden) !== 1
+  )
+})
+const canUnlinkTransferActiveDetail = computed(
+  () => !!activeDetail.value?.transferId && canTransferDetail.value,
+)
+const canOperateActiveDetail = computed(
+  () =>
+    canEditActiveDetail.value
+    || canDeleteActiveDetail.value
+    || canLinkTransferActiveDetail.value
+    || canUnlinkTransferActiveDetail.value
+    || !!activeDetail.value?.transferId,
+)
 const actionSheetEyebrow = computed(() => (canOperateActiveDetail.value ? '明细操作' : '明细详情'))
 const readonlyTipText = computed(() => {
   if (!activeDetail.value) return ''
   if (String(activeDetail.value.userId) !== currentUserId.value) {
-    return '当前明细不属于当前登录用户，仅支持查看。'
+    return '当前明细不属于当前登录用户，编辑与删除仅限本人。'
   }
   return '当前账号没有该明细的编辑或删除权限，仅支持查看。'
 })
 
+/**
+ * 按日分组并基于 amountDecimal.ts 整数分（BigInt）精确累加当前统计口径下未被抵消的收支小计，
+ * 确保每日分组头小计之和 100% 等于顶部当前生效口径月度总收支。
+ */
 const groupedDetails = computed<DetailGroup[]>(() => {
-  const groupMap = new Map<string, DetailGroup>()
+  const groupMap = new Map<
+    string,
+    {
+      date: string
+      title: string
+      weekText: string
+      expenseCents: bigint
+      incomeCents: bigint
+      items: DetailResp[]
+    }
+  >()
 
   details.value.forEach((item) => {
     const groupKey = item.detailDate
@@ -781,39 +942,62 @@ const groupedDetails = computed<DetailGroup[]>(() => {
         date: groupKey,
         title: currentDate.format('MM月DD日'),
         weekText: weekLabelList[currentDate.day()],
-        totalExpense: 0,
-        totalIncome: 0,
+        expenseCents: 0n,
+        incomeCents: 0n,
         items: [],
       }
       groupMap.set(groupKey, group)
     }
 
-    if (item.amount < 0) {
-      group.totalExpense += Math.abs(item.amount)
-    } else {
-      group.totalIncome += item.amount
+    if (!item.excludedInScope) {
+      const signedCents = toCents(item.amount)
+      if (signedCents < 0n) {
+        group.expenseCents += absCents(signedCents)
+      } else if (signedCents > 0n) {
+        group.incomeCents += signedCents
+      }
     }
     group.items.push(item)
   })
 
-  return Array.from(groupMap.values())
+  return Array.from(groupMap.values()).map((g) => ({
+    date: g.date,
+    title: g.title,
+    weekText: g.weekText,
+    totalExpense: centsToNumber(g.expenseCents),
+    totalIncome: centsToNumber(g.incomeCents),
+    items: g.items,
+  }))
 })
+
+const buildMobileDetailPayload = () => {
+  const payload: Record<string, any> = {
+    month: query.month,
+    category: query.category || undefined,
+    name: query.name || undefined,
+    statisticsScope: query.statisticsScope,
+    excludeFilteredOut: query.excludeFilteredOut,
+    sort: ['detailDate,desc', 'id,desc'],
+    privacyMode: privacyStore.isPrivacyMode,
+  }
+  if (query.statisticsScope === 'FAMILY_EXTERNAL') {
+    payload.familyMemberIds = query.familyMemberIds.length
+      ? query.familyMemberIds
+      : userOptions.value.map((item) => String(item.value))
+  } else if (query.userId) {
+    payload.userId = query.userId
+  }
+  return payload
+}
 
 const loadData = async () => {
   loading.value = true
   try {
     privacyStore.ensureValid()
+    const requestPayload = buildMobileDetailPayload() as any
     const [detailRes, statisticsRes] = await Promise.all([
-      listMobileDetail({
-        ...query,
-        sort: ['detailDate,desc', 'id,desc'],
-        privacyMode: privacyStore.isPrivacyMode,
-      }),
-      getDetailStatistics({
-        ...query,
-        sort: ['detailDate,desc', 'id,desc'],
-        privacyMode: privacyStore.isPrivacyMode,
-      } as any),
+      listMobileDetail(requestPayload),
+      getDetailStatistics(requestPayload),
     ])
 
     details.value = detailRes.data
@@ -866,14 +1050,51 @@ const resetFilters = () => {
   resetMonthToCurrent()
   query.category = ''
   query.userId = currentUserId.value
+  query.statisticsScope = 'ACTUAL'
+  query.familyMemberIds = userOptions.value.map((item) => String(item.value))
+  query.excludeFilteredOut = false
   query.name = ''
   loadData()
 }
 
+const handleFamilyExternalMode = () => {
+  if (query.statisticsScope === 'FAMILY_EXTERNAL') return
+  query.statisticsScope = 'FAMILY_EXTERNAL'
+  query.userId = ''
+  if (!query.familyMemberIds.length && userOptions.value.length) {
+    query.familyMemberIds = userOptions.value.map((item) => String(item.value))
+  }
+  loadData()
+}
+
+const toggleFamilyMemberChip = (memberId: string) => {
+  const exists = query.familyMemberIds.includes(memberId)
+  if (exists && query.familyMemberIds.length <= 1) {
+    mobileToast.warning('至少保留勾选一位家庭成员')
+    return
+  }
+  query.familyMemberIds = exists
+    ? query.familyMemberIds.filter((id) => id !== memberId)
+    : [...query.familyMemberIds, memberId]
+  loadData()
+}
+
+const toggleExcludeFilteredOut = () => {
+  query.excludeFilteredOut = !query.excludeFilteredOut
+  loadData()
+}
+
 const handleUserFilterChange = (userId: string) => {
-  if (query.userId === userId) return
+  if (query.statisticsScope !== 'FAMILY_EXTERNAL' && query.userId === userId) return
+  query.statisticsScope = 'ACTUAL'
   query.userId = userId
   loadData()
+}
+
+const handleFilterPanelUserChange = () => {
+  if (query.statisticsScope === 'FAMILY_EXTERNAL') {
+    query.statisticsScope = 'ACTUAL'
+  }
 }
 
 const handleCategoryFilterChange = (category: string) => {
@@ -900,6 +1121,46 @@ const handleEditActiveDetail = () => {
   if (!current || !canEditActiveDetail.value) return
   closeActionPopup()
   mittBus.emit('mobile-detail-edit-open', current.id)
+}
+
+const handleOpenLinkTransfer = async () => {
+  const current = activeDetail.value
+  if (!current || !canLinkTransferActiveDetail.value) return
+  transferTargetDetail.value = current
+  closeActionPopup()
+  await nextTick()
+  internalTransferModalRef.value?.open(current)
+}
+
+const handleOpenViewTransfer = async () => {
+  const current = activeDetail.value
+  if (!current?.transferId) return
+  transferTargetDetail.value = current
+  closeActionPopup()
+  await nextTick()
+  internalTransferModalRef.value?.openView(current)
+}
+
+const handleUnlinkActiveTransfer = () => {
+  const current = activeDetail.value
+  if (!current?.transferId || !canUnlinkTransferActiveDetail.value) return
+  closeActionPopup()
+  Modal.warning({
+    title: '解除内部转账',
+    content: `是否确定解除「${current.name}」的内部转账关联？双边原始流水将保留。`,
+    hideCancel: false,
+    maskClosable: false,
+    onBeforeOk: async () => {
+      try {
+        await unlinkInternalTransfer({ detailId: current.id })
+        mobileToast.success('已解除内部转账关联')
+        await loadData()
+        return true
+      } catch {
+        return false
+      }
+    },
+  })
 }
 
 const handleDeleteActiveDetail = () => {
@@ -1009,6 +1270,21 @@ const buildReimburseTags = (detail?: DetailResp | null): MobileReimburseTag[] =>
       label: hasLinkedDetail ? '已关联' : '待关联',
       theme: hasLinkedDetail ? 'success' : 'default',
     })
+  } else if (detail.transferId) {
+    tags.push({
+      key: 'transfer-status',
+      label:
+        detail.transferPeerSummary
+        || (detail.transferDirection === 'OUT' ? '内部转出' : '内部转入'),
+      theme: 'primary',
+    })
+  }
+  if (detail.excludedInScope) {
+    tags.push({
+      key: 'scope-excluded',
+      label: '已抵消',
+      theme: 'default',
+    })
   }
   return tags
 }
@@ -1064,7 +1340,9 @@ watch(
 onMounted(async () => {
   query.userId = currentUserId.value
   resetMonthToCurrent()
-  await Promise.all([loadUserOptions(), loadData()])
+  await loadUserOptions()
+  query.familyMemberIds = userOptions.value.map((item) => String(item.value))
+  await loadData()
   syncBackTopVisible()
   window.addEventListener('scroll', syncBackTopVisible, { passive: true })
   mittBus.on('mobile-detail-refresh', loadData)
@@ -1117,7 +1395,44 @@ onUnmounted(() => {
   align-items: center;
   gap: 10px;
   margin-top: 12px;
-  padding-right: 96px;
+  padding-right: 146px;
+}
+
+.mobile-detail-hero__member-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mobile-detail-hero__member-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-detail-hero__member-caption {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b4a0d;
+}
+
+.mobile-detail-hero__member-pill {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid rgba(107, 74, 13, 0.2);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  color: #6b4a0d;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mobile-detail-hero__member-pill.is-selected {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(107, 74, 13, 0.45);
+  color: #3a2607;
 }
 
 .mobile-detail-hero__chip-group {
@@ -1563,6 +1878,10 @@ strong.summary-placeholder,
 
 .mobile-detail-row.is-clickable {
   cursor: pointer;
+}
+
+.mobile-detail-row.is-excluded {
+  opacity: 0.62;
 }
 
 .mobile-detail-row.is-hidden {

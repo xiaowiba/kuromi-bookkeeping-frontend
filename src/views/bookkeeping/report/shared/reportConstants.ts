@@ -27,6 +27,7 @@ export const REPORT_MOBILE_RANK_LIMIT = 5
 
 export const REPORT_USER_SCOPE_OPTIONS: LabelValueState[] = [
   { label: '当前用户', value: 'current' },
+  { label: '全家对外', value: 'family' },
   { label: '全部用户', value: 'all' },
   { label: '指定用户', value: 'specific' },
 ]
@@ -99,7 +100,9 @@ export const createReportFilterForm = (
     isReimburseOther: '',
     isAdvance: '',
     userScope,
-    userId: userScope === 'all' ? '' : currentUserId,
+    userId: userScope === 'all' || userScope === 'family' ? '' : currentUserId,
     hidden: '',
+    statisticsScope: userScope === 'family' ? 'FAMILY_EXTERNAL' : 'ACTUAL',
+    familyMemberIds: [],
   }
 }

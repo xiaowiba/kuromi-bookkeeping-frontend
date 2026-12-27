@@ -34,6 +34,10 @@ export function createEmptyBillSummary(): T.BillSummaryResp {
     totalExpense: 0,
     balance: 0,
     recordCount: 0,
+    externalTotalIncome: 0,
+    externalTotalExpense: 0,
+    externalBalance: 0,
+    externalRecordCount: 0,
   }
 }
 
@@ -57,6 +61,10 @@ export function createEmptyMonthlyBillResp(year: number | string): T.BillMonthly
         expense: 0,
         balance: 0,
         recordCount: 0,
+        externalTotalIncome: 0,
+        externalTotalExpense: 0,
+        externalBalance: 0,
+        externalRecordCount: 0,
       }
     }),
   }

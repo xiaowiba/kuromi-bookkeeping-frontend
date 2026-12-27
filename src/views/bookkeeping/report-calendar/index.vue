@@ -104,6 +104,36 @@
             </a-radio-group>
           </template>
 
+          <template #statisticsScope>
+            <div class="calendar-scope-panel">
+              <a-radio-group
+                v-model="queryForm.statisticsScope"
+                type="button"
+                size="small"
+                @change="handleCalendarScopeChange"
+              >
+                <a-radio
+                  v-for="item in statisticsScopeOptions"
+                  :key="item.value"
+                  :value="item.value"
+                >
+                  {{ item.label }}
+                </a-radio>
+              </a-radio-group>
+              <div
+                v-if="queryForm.statisticsScope === 'FAMILY_EXTERNAL'"
+                class="calendar-scope-panel__members"
+              >
+                <span class="calendar-scope-panel__label">计入家庭成员：</span>
+                <a-checkbox-group
+                  :model-value="queryForm.familyMemberIds"
+                  :options="familyMemberCheckOptions"
+                  @change="handleCalendarFamilyMembersChange"
+                />
+              </div>
+            </div>
+          </template>
+
           <template #anchorDate>
             <div class="report-calendar-filter__anchor">
               <a-month-picker
@@ -284,6 +314,14 @@
           :description="detailPanelDescription"
           :loading="dayDetailLoading"
         >
+          <template #toolbar>
+            <a-link
+              v-if="selectedDate"
+              @click="openSelectedDateInDetailPage"
+            >
+              去明细页查看
+            </a-link>
+          </template>
           <div v-if="selectedDate" class="report-calendar-detail">
             <div class="report-calendar-detail__summary">
               <div class="report-calendar-detail__summary-item expense">
@@ -318,6 +356,7 @@
                 v-for="item in resolvedDayDetailItems"
                 :key="item.id"
                 class="report-calendar-detail__item"
+                :class="{ 'is-scope-excluded': item.excludedInScope }"
               >
                 <div class="report-calendar-detail__item-main">
                   <BookkeepingSubjectDetailCell
@@ -392,6 +431,7 @@
  */
 import { Message } from '@arco-design/web-vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import BookkeepingSubjectDetailCell from '../shared/components/BookkeepingSubjectDetailCell.vue'
 import ReportPanelShell from '../report/components/ReportPanelShell.vue'
@@ -421,9 +461,15 @@ import type { ColumnItem } from '@/components/GiForm'
 import { useDict } from '@/hooks/app'
 import { usePrivacyStore, useUserStore } from '@/stores'
 import { useBookkeepingCommonFilters } from '@/views/bookkeeping/shared/useBookkeepingCommonFilters'
+import {
+  DETAIL_ROUTE_SOURCE_REPORT_CALENDAR,
+  STATISTICS_SCOPE_OPTIONS,
+  serializeFamilyMemberIdsQuery,
+} from '@/views/bookkeeping/shared/detailTime'
 
 defineOptions({ name: 'BookkeepingReportCalendar' })
 
+const router = useRouter()
 const privacyStore = usePrivacyStore()
 const userStore = useUserStore()
 const { bk_subject_category, bk_payment_method } = useDict('bk_subject_category', 'bk_payment_method')
@@ -444,6 +490,7 @@ const detailCollapsed = ref(false)
 
 /** 复用明细页的通用筛选项，只保留日历页自己的视图模式与统计周期。 */
 const {
+  userOptions,
   subjectQueryOptions,
   tagQueryOptions,
   paymentMethodQueryOptions,
@@ -483,7 +530,12 @@ const commonQueryColumns = createCommonQueryColumns({
     useRadioGroup: true,
     placeholder: '请选择所属用户',
     allowSearch: true,
-    onChange: () => triggerSearch(),
+    onChange: () => {
+      if (queryForm.userId && queryForm.statisticsScope === 'FAMILY_EXTERNAL') {
+        queryForm.statisticsScope = 'ACTUAL'
+      }
+      triggerSearch()
+    },
   },
   category: {
     span: { xs: 24, sm: 12, xxl: 12 },
@@ -536,6 +588,11 @@ const commonQueryColumns = createCommonQueryColumns({
 })
 
 const queryFormColumns: ColumnItem[] = reactive([
+  {
+    label: '统计口径',
+    field: 'statisticsScope',
+    span: { xs: 24, sm: 24, xxl: 24 },
+  },
   {
     label: '日历视图',
     field: 'viewMode',
@@ -612,46 +669,120 @@ const getYearCellToneClass = (cell: CalendarCellItem) => {
   return `report-calendar-mini-cell--${getBalanceTone(cell.stat.balance)}`
 }
 
+const statisticsScopeOptions = STATISTICS_SCOPE_OPTIONS
+const familyMemberCheckOptions = computed(() =>
+  userOptions.value.map((item) => ({
+    label: String(item.label),
+    value: String(item.value),
+  })),
+)
+
+const handleCalendarScopeChange = (val: string | number | boolean) => {
+  const nextScope = String(val || 'ACTUAL') as T.StatisticsScope
+  queryForm.statisticsScope = nextScope
+  if (nextScope === 'FAMILY_EXTERNAL') {
+    queryForm.userId = ''
+    if (!queryForm.familyMemberIds.length && userOptions.value.length) {
+      queryForm.familyMemberIds = userOptions.value.map((item) => String(item.value))
+    }
+  }
+  triggerSearch()
+}
+
+const handleCalendarFamilyMembersChange = (values: Array<string | number | boolean>) => {
+  const ids = values.map((v) => String(v)).filter(Boolean)
+  if (!ids.length) {
+    Message.warning('全家对外口径至少需保留勾选一位家庭成员')
+    return
+  }
+  queryForm.familyMemberIds = ids
+  triggerSearch()
+}
+
+const openSelectedDateInDetailPage = () => {
+  if (!selectedDate.value) return
+  const routeQuery: Record<string, string> = {
+    from: DETAIL_ROUTE_SOURCE_REPORT_CALENDAR,
+    timeMode: 'range',
+    startDate: selectedDate.value,
+    endDate: selectedDate.value,
+    statisticsScope: queryForm.statisticsScope || 'ACTUAL',
+  }
+  if (queryForm.statisticsScope === 'FAMILY_EXTERNAL') {
+    const serialized = serializeFamilyMemberIdsQuery(
+      queryForm.familyMemberIds.length
+        ? queryForm.familyMemberIds
+        : userOptions.value.map((item) => String(item.value)),
+    )
+    if (serialized) routeQuery.familyMemberIds = serialized
+  } else if (queryForm.userId) {
+    routeQuery.userId = queryForm.userId
+  }
+  if (queryForm.category) routeQuery.category = queryForm.category
+  if (queryForm.subjectId) routeQuery.subjectId = queryForm.subjectId
+  if (queryForm.tagId) routeQuery.tagId = queryForm.tagId
+  if (queryForm.paymentMethod) routeQuery.paymentMethod = queryForm.paymentMethod
+  if (queryForm.paymentAccountId) routeQuery.paymentAccountId = queryForm.paymentAccountId
+  if (queryForm.isAdvance !== '' && queryForm.isAdvance !== undefined) {
+    routeQuery.isAdvance = String(queryForm.isAdvance)
+  }
+  if (queryForm.isReimburseOther !== '' && queryForm.isReimburseOther !== undefined) {
+    routeQuery.isReimburseOther = String(queryForm.isReimburseOther)
+  }
+  const target = router.resolve({
+    path: '/bookkeeping/detail',
+    query: routeQuery,
+  })
+  window.open(target.href, '_blank', 'noopener')
+}
+
 const summaryCards = computed(() => {
   const summary = calendarData.value.summary
+  const isExternal = queryForm.statisticsScope === 'FAMILY_EXTERNAL'
+  const primaryExpense = isExternal ? summary.externalTotalExpense ?? 0 : summary.actualTotalExpense
+  const primaryIncome = isExternal ? summary.externalTotalIncome ?? 0 : summary.actualTotalIncome
+  const primaryBalance = isExternal ? summary.externalBalance ?? 0 : summary.actualBalance
+  const primaryCount = isExternal ? summary.externalRecordCount ?? 0 : summary.actualRecordCount
+  const prefix = isExternal ? '对外' : '实际'
+
   return [
     {
-      label: '实际总支出',
-      value: formatReportCurrency(summary.actualTotalExpense),
+      label: `${prefix}总支出`,
+      value: formatReportCurrency(primaryExpense),
       tone: 'expense',
     },
     {
-      label: '实际总收入',
-      value: formatReportCurrency(summary.actualTotalIncome),
+      label: `${prefix}总收入`,
+      value: formatReportCurrency(primaryIncome),
       tone: 'income',
     },
     {
-      label: '实际总结余',
-      value: formatBalanceCurrency(summary.actualBalance),
-      tone: getBalanceTone(summary.actualBalance),
+      label: `${prefix}总结余`,
+      value: formatBalanceCurrency(primaryBalance),
+      tone: getBalanceTone(primaryBalance),
     },
     {
-      label: '实际总条数',
-      value: `${summary.actualRecordCount} 笔`,
+      label: `${prefix}总条数`,
+      value: `${primaryCount} 笔`,
       tone: 'neutral',
     },
     {
-      label: '总支出',
+      label: '原始总支出',
       value: formatReportCurrency(summary.totalExpense),
       tone: 'expense',
     },
     {
-      label: '总收入',
+      label: '原始总收入',
       value: formatReportCurrency(summary.totalIncome),
       tone: 'income',
     },
     {
-      label: '总结余',
+      label: '原始总结余',
       value: formatBalanceCurrency(summary.balance),
       tone: getBalanceTone(summary.balance),
     },
     {
-      label: '总条数',
+      label: '原始总条数',
       value: `${summary.recordCount} 笔`,
       tone: 'neutral',
     },
@@ -731,6 +862,22 @@ const buildDayDetailReimburseTags = (item: T.ReportCalendarDayDetailItemResp): D
   } else if (isReimburseOther) {
     tags.push({ key: 'reimburse-status', label: '待关联', color: 'gray' })
   }
+  if (item.transferId) {
+    tags.push({
+      key: 'transfer-status',
+      label:
+        item.transferPeerSummary
+        || (item.transferDirection === 'OUT' ? '内部转出' : '内部转入'),
+      color: 'cyan',
+    })
+  }
+  if (item.excludedInScope) {
+    tags.push({
+      key: 'excluded-status',
+      label: '已抵消',
+      color: 'gray',
+    })
+  }
   return tags
 }
 
@@ -771,7 +918,12 @@ const buildCalendarQuery = (overrides: Partial<T.ReportCalendarQuery> = {}): T.R
   if (queryForm.isAdvance !== '' && queryForm.isAdvance !== null && queryForm.isAdvance !== undefined) {
     query.isAdvance = Number(queryForm.isAdvance)
   }
-  if (queryForm.userId) {
+  query.statisticsScope = queryForm.statisticsScope || 'ACTUAL'
+  if (query.statisticsScope === 'FAMILY_EXTERNAL') {
+    query.familyMemberIds = queryForm.familyMemberIds.length
+      ? [...queryForm.familyMemberIds]
+      : userOptions.value.map((item) => String(item.value))
+  } else if (queryForm.userId) {
     query.userId = queryForm.userId
   }
 
@@ -871,6 +1023,13 @@ const handleSearch = async () => {
 
 const handleReset = async () => {
   Object.assign(queryForm, createDefaultReportCalendarForm())
+  if (userOptions.value.length) {
+    queryForm.familyMemberIds = userOptions.value.map((item) => String(item.value))
+  }
+  const currentUserId = String(userStore.userInfo.id ?? '')
+  if (currentUserId && !queryForm.userId) {
+    queryForm.userId = currentUserId
+  }
   clearDayDetail()
   await searchMethod()
 }
@@ -959,6 +1118,9 @@ watch(
 
 onMounted(async () => {
   await loadCommonFilterOptions()
+  if (userOptions.value.length) {
+    queryForm.familyMemberIds = userOptions.value.map((item) => String(item.value))
+  }
   // 默认选中当前登录用户
   const currentUserId = String(userStore.userInfo.id ?? '')
   if (currentUserId && !queryForm.userId) {
@@ -1716,5 +1878,33 @@ onMounted(async () => {
 .tag-deleted {
   text-decoration: line-through;
   opacity: 0.6;
+}
+
+.calendar-scope-panel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+
+  &__members {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 2px 10px;
+    border-radius: 6px;
+    background: var(--color-fill-2);
+  }
+
+  &__label {
+    font-size: 13px;
+    color: var(--color-text-2);
+    font-weight: 500;
+  }
+}
+
+.report-calendar-detail__item.is-scope-excluded {
+  opacity: 0.62;
 }
 </style>

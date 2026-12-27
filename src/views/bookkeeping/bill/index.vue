@@ -1,5 +1,6 @@
 <template>
   <GiPageLayout :body-style="{ overflowY: 'auto', overflowX: 'hidden' }">
+    <!-- 左侧树预留 -->
     <GiTable
       row-key="id"
       :data="tableData"
@@ -19,6 +20,35 @@
           @search="searchMethod"
           @reset="reset"
         >
+          <template #statisticsScope>
+            <div class="bill-scope-panel">
+              <a-radio-group
+                v-model="queryForm.statisticsScope"
+                type="button"
+                size="small"
+                @change="handleScopeChange"
+              >
+                <a-radio
+                  v-for="item in statisticsScopeOptions"
+                  :key="item.value"
+                  :value="item.value"
+                >
+                  {{ item.label }}
+                </a-radio>
+              </a-radio-group>
+              <div
+                v-if="queryForm.statisticsScope === 'FAMILY_EXTERNAL'"
+                class="bill-scope-panel__members"
+              >
+                <span class="bill-scope-panel__label">计入家庭成员：</span>
+                <a-checkbox-group
+                  :model-value="queryForm.familyMemberIds"
+                  :options="familyMemberCheckOptions"
+                  @change="handleFamilyMembersChange"
+                />
+              </div>
+            </div>
+          </template>
           <template #year>
             <a-year-picker
               v-model="queryForm.year"
@@ -31,7 +61,7 @@
           </template>
           <template #userId>
             <div class="bill-query-radio-scroll">
-              <a-radio-group v-model="queryForm.userId" :options="userQueryOptions" @change="triggerQuerySearch" />
+              <a-radio-group v-model="queryForm.userId" :options="userQueryOptions" @change="handleUserChange" />
             </div>
           </template>
           <template #category>
@@ -124,16 +154,30 @@
 
       <template #period="{ record }">
         <div class="bill-period-cell">
-          <span class="bill-period">
+          <a-link
+            class="bill-period-link"
+            title="点击查看该账期明细流水"
+            @click="handleDrilldownToDetail(record)"
+          >
             {{ queryForm.billType === 'monthly' ? record.month : `${record.year} 年` }}
-          </span>
+          </a-link>
         </div>
       </template>
 
       <template #income="{ record }">
-        <span class="bill-amount bill-amount--income">
-          {{ formatAmount(record.income) }}
-        </span>
+        <div class="bill-comparison">
+          <div class="bill-comparison__row">
+            <strong class="bill-amount bill-amount--income">
+              {{ formatAmount(record.income) }}
+            </strong>
+          </div>
+          <div class="bill-comparison__row">
+            <span class="bill-comparison__label">{{ activeSecondaryScopeLabel }}</span>
+            <strong class="bill-amount bill-amount--income">
+              {{ formatAmount(resolveScopedRowIncome(record)) }}
+            </strong>
+          </div>
+        </div>
       </template>
 
       <template #expense="{ record }">
@@ -144,9 +188,9 @@
             </strong>
           </div>
           <div class="bill-comparison__row">
-            <span class="bill-comparison__label">实际</span>
+            <span class="bill-comparison__label">{{ activeSecondaryScopeLabel }}</span>
             <strong class="bill-amount bill-amount--expense">
-              {{ formatAmount(record.actualTotalExpense) }}
+              {{ formatAmount(resolveScopedRowExpense(record)) }}
             </strong>
           </div>
         </div>
@@ -160,9 +204,9 @@
             </strong>
           </div>
           <div class="bill-comparison__row">
-            <span class="bill-comparison__label">实际</span>
-            <strong class="bill-amount" :class="resolveBalanceClass(record.actualBalance)">
-              {{ formatBalance(record.actualBalance) }}
+            <span class="bill-comparison__label">{{ activeSecondaryScopeLabel }}</span>
+            <strong class="bill-amount" :class="resolveBalanceClass(resolveScopedRowBalance(record))">
+              {{ formatBalance(resolveScopedRowBalance(record)) }}
             </strong>
           </div>
         </div>
@@ -176,9 +220,9 @@
             </a-tag>
           </div>
           <div class="bill-comparison__row">
-            <span class="bill-comparison__label">实际</span>
+            <span class="bill-comparison__label">{{ activeSecondaryScopeLabel }}</span>
             <a-tag size="small" color="arcoblue">
-              {{ record.actualRecordCount || 0 }} 笔
+              {{ resolveScopedRowCount(record) }} 笔
             </a-tag>
           </div>
         </div>
@@ -216,6 +260,7 @@
  */
 import { Message } from '@arco-design/web-vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import type { TableColumnData } from '@arco-design/web-vue'
 import { createEmptyMonthlyBillResp, createEmptyYearlyBillResp, getMonthlyBill, getYearlyBill } from '@/apis/bookkeeping/bill'
 import type * as T from '@/apis/bookkeeping/type'
@@ -224,6 +269,13 @@ import { useResetReactive } from '@/hooks'
 import { useUserStore } from '@/stores'
 import type { LabelValueState } from '@/types/global'
 import { useBookkeepingCommonFilters } from '@/views/bookkeeping/shared/useBookkeepingCommonFilters'
+import {
+  DETAIL_ROUTE_SOURCE_BILL,
+  STATISTICS_SCOPE_OPTIONS,
+  getDetailMonthRange,
+  getDetailYearRange,
+  serializeFamilyMemberIdsQuery,
+} from '@/views/bookkeeping/shared/detailTime'
 
 defineOptions({ name: 'BookkeepingBill' })
 
@@ -232,6 +284,7 @@ const amountFormatter = new Intl.NumberFormat('zh-CN', {
   maximumFractionDigits: 2,
 })
 
+const router = useRouter()
 const userStore = useUserStore()
 const currentYear = String(new Date().getFullYear())
 const currentUserId = computed(() => String(userStore.userInfo.id ?? ''))
@@ -257,6 +310,8 @@ const createDefaultBillQueryForm = (): T.BillFilterForm => ({
   isAdvance: '',
   userId: currentUserId.value,
   hidden: '',
+  statisticsScope: 'ACTUAL',
+  familyMemberIds: [],
 })
 
 const [queryForm, resetForm] = useResetReactive(createDefaultBillQueryForm)
@@ -266,6 +321,7 @@ const yearlyBill = ref<T.BillYearlyResp>(createEmptyYearlyBillResp())
 
 const {
   isAdmin,
+  userOptions,
   loadCommonFilterOptions,
   createCommonQueryColumns,
   userQueryOptions,
@@ -342,6 +398,11 @@ const commonQueryColumns = createCommonQueryColumns({
 
 const queryFormColumns: ColumnItem[] = [
   {
+    label: '统计口径',
+    field: 'statisticsScope',
+    span: { xs: 24, sm: 24, xxl: 24 },
+  },
+  {
     type: 'radio-group',
     label: '账单类型',
     field: 'billType',
@@ -409,23 +470,77 @@ interface SummaryCard {
   }>
 }
 
+const statisticsScopeOptions = STATISTICS_SCOPE_OPTIONS
+const familyMemberCheckOptions = computed(() =>
+  userOptions.value.map((item) => ({
+    label: String(item.label),
+    value: String(item.value),
+  })),
+)
+
+const isFamilyExternalMode = computed(() => queryForm.statisticsScope === 'FAMILY_EXTERNAL')
+const activeSecondaryScopeLabel = computed(() =>
+  isFamilyExternalMode.value ? '全家对外' : '实际',
+)
+
+const resolveScopedSummaryIncome = computed(() =>
+  isFamilyExternalMode.value
+    ? currentSummary.value.externalTotalIncome ?? 0
+    : currentSummary.value.actualTotalIncome ?? 0,
+)
+const resolveScopedSummaryExpense = computed(() =>
+  isFamilyExternalMode.value
+    ? currentSummary.value.externalTotalExpense ?? 0
+    : currentSummary.value.actualTotalExpense ?? 0,
+)
+const resolveScopedSummaryBalance = computed(() =>
+  isFamilyExternalMode.value
+    ? currentSummary.value.externalBalance ?? 0
+    : currentSummary.value.actualBalance ?? 0,
+)
+const resolveScopedSummaryCount = computed(() =>
+  isFamilyExternalMode.value
+    ? currentSummary.value.externalRecordCount ?? 0
+    : currentSummary.value.actualRecordCount ?? 0,
+)
+
+const resolveScopedRowIncome = (record: T.BillMonthItemResp | T.BillYearItemResp) =>
+  isFamilyExternalMode.value ? record.externalTotalIncome ?? 0 : record.actualTotalIncome ?? 0
+const resolveScopedRowExpense = (record: T.BillMonthItemResp | T.BillYearItemResp) =>
+  isFamilyExternalMode.value ? record.externalTotalExpense ?? 0 : record.actualTotalExpense ?? 0
+const resolveScopedRowBalance = (record: T.BillMonthItemResp | T.BillYearItemResp) =>
+  isFamilyExternalMode.value ? record.externalBalance ?? 0 : record.actualBalance ?? 0
+const resolveScopedRowCount = (record: T.BillMonthItemResp | T.BillYearItemResp) =>
+  isFamilyExternalMode.value ? record.externalRecordCount ?? 0 : record.actualRecordCount ?? 0
+
 const summaryCards = computed<SummaryCard[]>(() => {
+  const scopeTag = isFamilyExternalMode.value ? '全家对外' : '实际'
   return [
     {
-      label: '总收入',
-      value: formatAmount(currentSummary.value.totalIncome),
+      label: '收入',
+      rows: [
+        {
+          label: '原始总收入',
+          value: formatAmount(currentSummary.value.totalIncome),
+        },
+        {
+          label: `${scopeTag}总收入`,
+          value: formatAmount(resolveScopedSummaryIncome.value),
+        },
+      ],
       tone: 'income',
+      stacked: true,
     },
     {
       label: '支出',
       rows: [
         {
-          label: '总支出',
+          label: '原始总支出',
           value: formatAmount(currentSummary.value.totalExpense),
         },
         {
-          label: '实际总支出',
-          value: formatAmount(currentSummary.value.actualTotalExpense),
+          label: `${scopeTag}总支出`,
+          value: formatAmount(resolveScopedSummaryExpense.value),
         },
       ],
       tone: 'expense',
@@ -435,14 +550,14 @@ const summaryCards = computed<SummaryCard[]>(() => {
       label: '结余',
       rows: [
         {
-          label: '总结余',
+          label: '原始总结余',
           value: formatBalance(currentSummary.value.balance),
           tone: resolveBalanceTone(currentSummary.value.balance),
         },
         {
-          label: '实际总结余',
-          value: formatBalance(currentSummary.value.actualBalance),
-          tone: resolveBalanceTone(currentSummary.value.actualBalance),
+          label: `${scopeTag}总结余`,
+          value: formatBalance(resolveScopedSummaryBalance.value),
+          tone: resolveBalanceTone(resolveScopedSummaryBalance.value),
         },
       ],
       tone: 'neutral',
@@ -452,12 +567,12 @@ const summaryCards = computed<SummaryCard[]>(() => {
       label: '条数',
       rows: [
         {
-          label: '总条数',
+          label: '原始总条数',
           value: `${currentSummary.value.recordCount || 0} 笔`,
         },
         {
-          label: '实际总条数',
-          value: `${currentSummary.value.actualRecordCount || 0} 笔`,
+          label: `${scopeTag}总条数`,
+          value: `${resolveScopedSummaryCount.value} 笔`,
         },
       ],
       tone: 'neutral',
@@ -495,10 +610,10 @@ const columns = computed<TableColumnData[]>(() => {
     return [
       periodColumn,
       {
-        title: '总收入',
+        title: '收入',
         dataIndex: 'income',
         slotName: 'income',
-        width: 140,
+        width: 185,
         align: 'right',
       },
       {
@@ -626,11 +741,93 @@ function buildBaseQuery(): T.BillQuery {
   if (queryForm.hidden !== '' && queryForm.hidden !== null && queryForm.hidden !== undefined) {
     query.hidden = Number(queryForm.hidden)
   }
-  if (queryForm.userId) {
+  query.statisticsScope = queryForm.statisticsScope || 'ACTUAL'
+  if (query.statisticsScope === 'FAMILY_EXTERNAL') {
+    query.familyMemberIds = queryForm.familyMemberIds?.length
+      ? [...queryForm.familyMemberIds]
+      : userOptions.value.map((item) => String(item.value))
+  } else if (queryForm.userId) {
     query.userId = queryForm.userId
   }
 
   return query
+}
+
+function handleScopeChange(val: string | number | boolean) {
+  const nextScope = String(val || 'ACTUAL') as T.StatisticsScope
+  queryForm.statisticsScope = nextScope
+  if (nextScope === 'FAMILY_EXTERNAL') {
+    queryForm.userId = ''
+    if (!queryForm.familyMemberIds?.length && userOptions.value.length) {
+      queryForm.familyMemberIds = userOptions.value.map((item) => String(item.value))
+    }
+  }
+  triggerQuerySearch()
+}
+
+function handleFamilyMembersChange(values: Array<string | number | boolean>) {
+  const ids = values.map((v) => String(v)).filter(Boolean)
+  if (!ids.length) {
+    Message.warning('全家对外口径至少需保留勾选一位家庭成员')
+    return
+  }
+  queryForm.familyMemberIds = ids
+  triggerQuerySearch()
+}
+
+function handleUserChange() {
+  if (queryForm.userId && queryForm.statisticsScope === 'FAMILY_EXTERNAL') {
+    queryForm.statisticsScope = 'ACTUAL'
+  }
+  triggerQuerySearch()
+}
+
+/**
+ * 点击月/年账单周期直接携带当前统计口径与筛选条件下钻至明细管理页。
+ */
+function handleDrilldownToDetail(record: T.BillMonthItemResp | T.BillYearItemResp) {
+  const isMonthly = queryForm.billType === 'monthly'
+  const range = isMonthly
+    ? getDetailMonthRange((record as T.BillMonthItemResp).month)
+    : getDetailYearRange(String((record as T.BillYearItemResp).year))
+
+  const routeQuery: Record<string, string> = {
+    from: DETAIL_ROUTE_SOURCE_BILL,
+    timeMode: isMonthly ? 'month' : 'year',
+    startDate: range.startDate,
+    endDate: range.endDate,
+    statisticsScope: queryForm.statisticsScope || 'ACTUAL',
+  }
+  if (queryForm.statisticsScope === 'FAMILY_EXTERNAL') {
+    const serialized = serializeFamilyMemberIdsQuery(
+      queryForm.familyMemberIds?.length
+        ? queryForm.familyMemberIds
+        : userOptions.value.map((item) => String(item.value)),
+    )
+    if (serialized) routeQuery.familyMemberIds = serialized
+  } else if (queryForm.userId) {
+    routeQuery.userId = queryForm.userId
+  }
+  if (queryForm.category) routeQuery.category = queryForm.category
+  if (queryForm.subjectId) routeQuery.subjectId = queryForm.subjectId
+  if (queryForm.tagId) routeQuery.tagId = queryForm.tagId
+  if (queryForm.paymentMethod) routeQuery.paymentMethod = queryForm.paymentMethod
+  if (queryForm.paymentAccountId) routeQuery.paymentAccountId = queryForm.paymentAccountId
+  if (queryForm.isAdvance !== '' && queryForm.isAdvance !== undefined) {
+    routeQuery.isAdvance = String(queryForm.isAdvance)
+  }
+  if (queryForm.isReimburseOther !== '' && queryForm.isReimburseOther !== undefined) {
+    routeQuery.isReimburseOther = String(queryForm.isReimburseOther)
+  }
+  if (queryForm.hidden !== '' && queryForm.hidden !== undefined) {
+    routeQuery.hidden = String(queryForm.hidden)
+  }
+
+  const target = router.resolve({
+    path: '/bookkeeping/detail',
+    query: routeQuery,
+  })
+  window.open(target.href, '_blank', 'noopener')
 }
 
 async function searchMethod() {
@@ -665,6 +862,9 @@ function reset() {
   if (isAdmin.value) {
     queryForm.userId = ''
   }
+  if (userOptions.value.length) {
+    queryForm.familyMemberIds = userOptions.value.map((item) => String(item.value))
+  }
   searchMethod()
 }
 
@@ -685,6 +885,9 @@ function handleYearChange() {
 
 onMounted(async () => {
   await loadCommonFilterOptions()
+  if (userOptions.value.length) {
+    queryForm.familyMemberIds = userOptions.value.map((item) => String(item.value))
+  }
   await searchMethod()
 })
 </script>
@@ -788,6 +991,34 @@ onMounted(async () => {
   align-items: center;
   gap: 2px;
   line-height: 1.2;
+}
+
+.bill-period-link {
+  font-weight: 600;
+}
+
+.bill-scope-panel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+
+  &__members {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 2px 10px;
+    border-radius: 6px;
+    background: var(--color-fill-2);
+  }
+
+  &__label {
+    font-size: 13px;
+    color: var(--color-text-2);
+    font-weight: 500;
+  }
 }
 
 .bill-comparison {

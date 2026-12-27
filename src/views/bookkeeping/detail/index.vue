@@ -1,12 +1,14 @@
 <template>
   <GiPageLayout>
+    <!-- 左侧树预留 -->
     <GiTable
       ref="tableRef"
       row-key="id"
       :data="dataList"
       :columns="columns"
       :loading="loading"
-      :scroll="{ x: '100%', y: '100%', minWidth: 900 }"
+      :row-class="resolveRowClass"
+      :scroll="{ x: '100%', y: '100%', minWidth: 960 }"
       :pagination="tablePagination"
       :disabled-tools="['size']"
       :disabled-column-keys="['subjectDetail']"
@@ -18,9 +20,39 @@
           search
           :columns="queryFormColumns"
           size="medium"
+          :default-collapsed="isMobile()"
           @search="searchMethod"
           @reset="reset"
         >
+          <template #statisticsScope>
+            <div class="scope-query-panel">
+              <a-radio-group
+                v-model="queryForm.statisticsScope"
+                type="button"
+                size="small"
+                @change="handleStatisticsScopeChange"
+              >
+                <a-radio
+                  v-for="item in statisticsScopeOptions"
+                  :key="item.value"
+                  :value="item.value"
+                >
+                  {{ item.label }}
+                </a-radio>
+              </a-radio-group>
+              <div
+                v-if="queryForm.statisticsScope === 'FAMILY_EXTERNAL'"
+                class="scope-query-panel__members"
+              >
+                <span class="scope-query-panel__members-label">计入家庭成员：</span>
+                <a-checkbox-group
+                  :model-value="queryForm.familyMemberIds"
+                  :options="familyMemberCheckOptions"
+                  @change="handleFamilyMemberIdsChange"
+                />
+              </div>
+            </div>
+          </template>
           <template #subjectId>
             <div class="subject-query-radio-scroll">
               <a-radio-group
@@ -163,40 +195,91 @@
         </GiForm>
       </template>
       <template #toolbar-left>
-        <a-button v-permission="['bookkeeping:detail:create']" type="primary" @click="onAdd">
-          <template #icon><icon-plus /></template>
-          <template #default>新增</template>
-        </a-button>
-        <!-- 隐私模式退出按钮 -->
-        <a-button v-if="privacyStore.isPrivacyMode" status="warning" size="small" style="margin-left: 12px" @click="onExitPrivacy">
-          <template #icon><icon-lock /></template>
-          退出隐私模式
-        </a-button>
-        <a-tag v-if="privacyStore.isPrivacyMode" color="orange" size="small" style="margin-left: 8px">
-          剩余 {{ privacyStore.remainingDurationText }}
-        </a-tag>
-        <!-- 隐私模式下进入隐藏配置 -->
-        <a-button v-if="privacyStore.isPrivacyMode" size="small" style="margin-left: 8px" @click="router.push('/bookkeeping/hide-target')">
-          <template #icon><icon-settings /></template>
-          隐藏配置
-        </a-button>
+        <a-space wrap>
+          <a-button v-permission="['bookkeeping:detail:create']" type="primary" @click="onAdd">
+            <template #icon><icon-plus /></template>
+            <template #default>新增</template>
+          </a-button>
+          <a-button
+            v-permission="['bookkeeping:detail:transfer']"
+            type="outline"
+            status="success"
+            @click="onQuickTransfer"
+          >
+            <template #icon><icon-swap /></template>
+            <template #default>记转账</template>
+          </a-button>
+          <span
+            v-if="queryForm.statisticsScope !== 'LEDGER'"
+            class="exclude-filter-switch"
+          >
+            <a-switch
+              v-model="queryForm.excludeFilteredOut"
+              size="small"
+              @change="triggerQuerySearch"
+            />
+            <span class="exclude-filter-switch__label">隐藏已抵消流水</span>
+          </span>
+          <!-- 隐私模式退出按钮 -->
+          <a-button v-if="privacyStore.isPrivacyMode" status="warning" size="small" @click="onExitPrivacy">
+            <template #icon><icon-lock /></template>
+            退出隐私模式
+          </a-button>
+          <a-tag v-if="privacyStore.isPrivacyMode" color="orange" size="small">
+            剩余 {{ privacyStore.remainingDurationText }}
+          </a-tag>
+          <!-- 隐私模式下进入隐藏配置 -->
+          <a-button v-if="privacyStore.isPrivacyMode" size="small" @click="router.push('/bookkeeping/hide-target')">
+            <template #icon><icon-settings /></template>
+            隐藏配置
+          </a-button>
+        </a-space>
       </template>
       <template #toolbar-right>
-        <!-- 统计数据展示 -->
+        <!-- 多口径统计数据展示 -->
         <div class="statistics-container">
-          <div class="statistics-row actual">
+          <div
+            v-if="queryForm.statisticsScope === 'FAMILY_EXTERNAL'"
+            class="statistics-row external"
+          >
+            <span class="statistics-row-title">全家对外</span>
+            <div class="statistics-item expense">
+              <span class="label">对外总支出：</span>
+              <span class="value">{{ formatAmountText(statistics.externalTotalExpense) }}</span>
+            </div>
+            <div class="statistics-item income">
+              <span class="label">对外总收入：</span>
+              <span class="value">{{ formatAmountText(statistics.externalTotalIncome) }}</span>
+            </div>
+            <div class="statistics-item" :class="(statistics.externalBalance ?? 0) >= 0 ? 'income' : 'expense'">
+              <span class="label">对外总结余：</span>
+              <span class="value">{{ formatAmountText(statistics.externalBalance) }}</span>
+            </div>
+            <div class="statistics-item count">
+              <span class="label">有效条数：</span>
+              <span class="value">{{ statistics.externalRecordCount ?? 0 }}</span>
+            </div>
+            <a-tag
+              v-if="(statistics.relationSummary?.eliminatedTransferAmount ?? 0) > 0"
+              size="small"
+              color="arcoblue"
+            >
+              已抵消内部转账 ¥{{ formatAmountText(statistics.relationSummary?.eliminatedTransferAmount) }}
+            </a-tag>
+          </div>
+          <div v-else class="statistics-row actual">
             <span class="statistics-row-title">实际</span>
             <div class="statistics-item expense">
               <span class="label">实际总支出：</span>
-              <span class="value">{{ statistics.actualTotalExpense.toFixed(2) }}</span>
+              <span class="value">{{ formatAmountText(statistics.actualTotalExpense) }}</span>
             </div>
             <div class="statistics-item income">
               <span class="label">实际总收入：</span>
-              <span class="value">{{ statistics.actualTotalIncome.toFixed(2) }}</span>
+              <span class="value">{{ formatAmountText(statistics.actualTotalIncome) }}</span>
             </div>
             <div class="statistics-item" :class="statistics.actualNetIncome >= 0 ? 'income' : 'expense'">
               <span class="label">实际总结余：</span>
-              <span class="value">{{ statistics.actualNetIncome.toFixed(2) }}</span>
+              <span class="value">{{ formatAmountText(statistics.actualNetIncome) }}</span>
             </div>
             <div class="statistics-item count">
               <span class="label">实际总条数：</span>
@@ -204,18 +287,18 @@
             </div>
           </div>
           <div class="statistics-row total">
-            <span class="statistics-row-title">全部</span>
+            <span class="statistics-row-title">原始流水</span>
             <div class="statistics-item expense">
               <span class="label">总支出：</span>
-              <span class="value">{{ statistics.totalExpense.toFixed(2) }}</span>
+              <span class="value">{{ formatAmountText(statistics.totalExpense) }}</span>
             </div>
             <div class="statistics-item income">
               <span class="label">总收入：</span>
-              <span class="value">{{ statistics.totalIncome.toFixed(2) }}</span>
+              <span class="value">{{ formatAmountText(statistics.totalIncome) }}</span>
             </div>
             <div class="statistics-item" :class="statistics.netIncome >= 0 ? 'income' : 'expense'">
               <span class="label">总结余：</span>
-              <span class="value">{{ statistics.netIncome.toFixed(2) }}</span>
+              <span class="value">{{ formatAmountText(statistics.netIncome) }}</span>
             </div>
             <div class="statistics-item count">
               <span class="label">总条数：</span>
@@ -263,21 +346,43 @@
         </a-tag>
       </template> -->
       <template #reimburseStatus="{ record }">
-        <a-tooltip
-          v-if="record.linkedDetailId"
-          :content="formatLinkedDetailSummary(record)"
-          mini
-        >
-          <a-tag v-if="record.isAdvance === 1" color="green" size="small">
-            已报销 -> {{ record.linkedUserNickname }}
-          </a-tag>
-          <a-tag v-else-if="record.isReimburseOther === 1" color="blue" size="small">
-            报销 -> {{ record.linkedUserNickname }}
-          </a-tag>
-        </a-tooltip>
-        <a-tag v-else-if="record.isAdvance === 1" color="orange" size="small">待报销</a-tag>
-        <a-tag v-else-if="record.isReimburseOther === 1" color="purple" size="small">待关联</a-tag>
-        <span v-else class="text-muted">--</span>
+        <a-space size="mini" wrap style="justify-content: center">
+          <a-tooltip
+            v-if="record.linkedDetailId"
+            :content="formatLinkedDetailSummary(record)"
+            mini
+          >
+            <a-tag v-if="record.isAdvance === 1" color="green" size="small">
+              已报销 -> {{ record.linkedUserNickname }}
+            </a-tag>
+            <a-tag v-else-if="record.isReimburseOther === 1" color="blue" size="small">
+              报销 -> {{ record.linkedUserNickname }}
+            </a-tag>
+          </a-tooltip>
+          <a-tooltip
+            v-else-if="record.transferId"
+            :content="record.transferPeerSummary || '家庭内部转账关联'"
+            mini
+          >
+            <a-tag
+              :color="record.transferDirection === 'OUT' ? 'cyan' : 'arcoblue'"
+              size="small"
+            >
+              {{ record.transferPeerSummary || (record.transferDirection === 'OUT' ? '内部转出' : '内部转入') }}
+            </a-tag>
+          </a-tooltip>
+          <a-tag v-else-if="record.isAdvance === 1" color="orange" size="small">待报销</a-tag>
+          <a-tag v-else-if="record.isReimburseOther === 1" color="purple" size="small">待关联</a-tag>
+          <span v-else-if="!record.excludedInScope" class="text-muted">--</span>
+
+          <a-tooltip
+            v-if="record.excludedInScope"
+            :content="resolveExcludeReasonText(record.excludeReason)"
+            mini
+          >
+            <a-tag color="gray" size="small">已抵消</a-tag>
+          </a-tooltip>
+        </a-space>
       </template>
       <template #detailDate="{ record }">
         <div class="detail-date-inline">
@@ -296,42 +401,48 @@
         <a-tag v-else color="arcoblue" size="small">正常</a-tag>
       </template>
       <template #action="{ record }">
-        <a-space>
-          <a-link v-permission="['bookkeeping:detail:update']" title="修改" @click="onUpdate(record)">修改</a-link>
-
-          <!-- 垫付-未关联 → 关联报销 -->
-          <a-link v-if="record.isAdvance === 1 && !record.linkedDetailId"
-            v-permission="['bookkeeping:detail:reimburse']"
-            @click="onLinkReimburse(record)">关联报销</a-link>
-
-          <!-- 报销他人-未关联 → 关联垫付 -->
-          <a-link v-if="record.isReimburseOther === 1 && !record.linkedDetailId"
-            v-permission="['bookkeeping:detail:reimburse']"
-            @click="onLinkAdvance(record)">关联垫付</a-link>
-
-          <!-- 已关联 → 解除关联 -->
-          <a-link v-if="record.linkedDetailId"
-            v-permission="['bookkeeping:detail:list']"
-            @click="onViewLinkedDetail(record)">查看关联</a-link>
-
-          <a-link v-if="record.linkedDetailId"
-            v-permission="['bookkeeping:detail:reimburse']"
-            status="warning"
-            @click="onUnlink(record)">解除关联</a-link>
-
+        <a-space size="mini">
           <a-link
-            v-permission="['bookkeeping:detail:delete']"
-            status="danger"
-            title="删除"
-            @click="onDelete(record)"
+            v-for="act in getPrimaryRowActions(record)"
+            :key="act.key"
+            :status="act.status"
+            :title="act.label"
+            @click="act.onClick"
           >
-            删除
+            {{ act.label }}
           </a-link>
+          <a-dropdown
+            v-if="getMoreRowActions(record).length > 0"
+            trigger="click"
+            position="br"
+          >
+            <a-link>
+              更多
+              <icon-down style="font-size: 12px" />
+            </a-link>
+            <template #content>
+              <a-doption
+                v-for="moreAct in getMoreRowActions(record)"
+                :key="moreAct.key"
+                @click="moreAct.onClick"
+              >
+                <span :class="moreAct.status ? `dropdown-action--${moreAct.status}` : ''">
+                  {{ moreAct.label }}
+                </span>
+              </a-doption>
+            </template>
+          </a-dropdown>
         </a-space>
       </template>
     </GiTable>
 
     <AddModal ref="AddModalRef" @save-success="onSaveSuccess" />
+    <QuickTransferDrawer ref="QuickTransferDrawerRef" @save-success="onSaveSuccess" />
+    <InternalTransferModal
+      ref="InternalTransferModalRef"
+      :source-detail="currentLinkDetail"
+      @link-success="onLinkSuccess"
+    />
 
     <!-- 关联报销弹窗 -->
     <ReimburseModal v-if="currentLinkDetail" ref="ReimburseModalRef"
@@ -394,7 +505,10 @@ import {
   DETAIL_DEFAULT_DATE_PRESET,
   DETAIL_DEFAULT_SORT,
   DETAIL_DEFAULT_TIME_MODE,
+  DETAIL_ROUTE_ALLOWED_SOURCES,
+  DETAIL_ROUTE_SOURCE_LINKED_DETAIL,
   DETAIL_TIME_MODE_OPTIONS,
+  STATISTICS_SCOPE_OPTIONS,
   type DetailTimePickerState,
   createDefaultDetailTimePickerState,
   getDetailMonthRange,
@@ -402,9 +516,12 @@ import {
   getDetailQuarterRange,
   getDetailWeekRange,
   getDetailYearRange,
+  parseFamilyMemberIdsQuery,
 } from '../shared/detailTime'
 import { useBookkeepingCommonFilters } from '../shared/useBookkeepingCommonFilters'
 import AddModal from './AddModal.vue'
+import InternalTransferModal from './InternalTransferModal.vue'
+import QuickTransferDrawer from './QuickTransferDrawer.vue'
 import ReimburseModal from './ReimburseModal.vue'
 import LinkAdvanceModal from './LinkAdvanceModal.vue'
 import {
@@ -416,21 +533,27 @@ import {
   listDetailAll,
   unlinkReimburse,
 } from '@/apis/bookkeeping/detail'
-import type { DetailDatePreset, DetailTimeMode } from '@/apis/bookkeeping/type'
+import { unlinkInternalTransfer } from '@/apis/bookkeeping/internal-transfer'
+import type {
+  DetailDatePreset,
+  DetailStatisticsResp,
+  DetailTimeMode,
+  ScopeExcludeReason,
+  StatisticsScope,
+} from '@/apis/bookkeeping/type'
 import { getPrivacyConfig, setPrivacyPassword, verifyPrivacyPassword } from '@/apis/bookkeeping/privacy'
 import type { ColumnItem } from '@/components/GiForm'
 import { useResetReactive, useTable } from '@/hooks'
 import { useDict } from '@/hooks/app'
 import { usePrivacyStore, useUserStore } from '@/stores'
+import { formatAmount } from '@/utils/amountDecimal'
 import has from '@/utils/has'
 import mittBus from '@/utils/mitt'
 import { formatPaymentAccountName } from '@/utils/paymentAccountDisplay'
+import { isMobile } from '@/utils'
 
 defineOptions({ name: 'BookkeepingDetail' })
 
-const DETAIL_ROUTE_SOURCE_REPORT_TAG_RANK = 'reportTagRank'
-const DETAIL_ROUTE_SOURCE_REPORT_REIMBURSEMENT_ROLE = 'reportReimbursementRole'
-const DETAIL_ROUTE_SOURCE_LINKED_DETAIL = 'linkedDetail'
 const DETAIL_ROUTE_TAG_MODE_UNSELECTED = 'unselected'
 const DETAIL_UNSELECTED_TAG_VALUE = '__UNSELECTED__'
 const DETAIL_DELETED_TAG_FALLBACK_NAME = '标签已删除'
@@ -495,6 +618,9 @@ const createDefaultDetailQueryForm = () => {
     endDate: presetRange.endDate,
     hidden: '',
     userId: String(userStore.userInfo.id ?? ''),
+    statisticsScope: 'ACTUAL' as StatisticsScope,
+    familyMemberIds: [] as string[],
+    excludeFilteredOut: false,
   }
 }
 
@@ -516,6 +642,7 @@ const detailRangePickerStyle = {
 /** 通用筛选项下沉到 shared，明细页只保留自身特有的时间、排序、名称和隐藏条件。 */
 const {
   isAdmin,
+  userOptions,
   paymentMethodQueryOptions,
   paymentAccountQueryOptions,
   // yesNoQueryOptions,
@@ -534,6 +661,41 @@ const {
     paymentAll: '全部',
   },
 })
+
+const statisticsScopeOptions = STATISTICS_SCOPE_OPTIONS
+const familyMemberCheckOptions = computed(() =>
+  userOptions.value.map((item) => ({
+    label: String(item.label),
+    value: String(item.value),
+  })),
+)
+
+const ensureFamilyMemberIdsInitialized = () => {
+  if (!queryForm.familyMemberIds.length && userOptions.value.length) {
+    queryForm.familyMemberIds = userOptions.value.map((item) => String(item.value))
+  }
+}
+
+const formatAmountText = (val?: number | string | null) => formatAmount(val ?? 0)
+
+const resolveRowClass = (record: DetailResp) => (record.excludedInScope ? 'is-scope-excluded-row' : '')
+
+const resolveExcludeReasonText = (reason?: ScopeExcludeReason) => {
+  switch (reason) {
+    case 'INTERNAL_TRANSFER':
+      return '家庭成员集合内部转账，已在全家对外口径成对抵消'
+    case 'REIMBURSED_ADVANCE':
+      return '已完成报销闭环的垫付支出，当前口径已剔除'
+    case 'REIMBURSE_SETTLEMENT':
+      return '家庭报销结算单，全家对外口径已按垫付原始消费计入，此处不重算'
+    case 'REFUND_OFFSET':
+      return '同账户退款冲销收入，已在当前口径抵消'
+    case 'FULL_REFUNDED':
+      return '原消费已全额退款冲清'
+    default:
+      return '当前统计口径下已抵消剔除'
+  }
+}
 
 const canShowHiddenColumn = computed(() => privacyStore.isPrivacyMode && (hasHidePermission.value || isAdmin.value))
 
@@ -662,9 +824,7 @@ const applyDetailRouteTimeQuery = () => {
  */
 const applyDetailRouteQuery = async () => {
   const from = getSingleRouteQueryValue(route.query.from)
-  if (from !== DETAIL_ROUTE_SOURCE_REPORT_TAG_RANK
-    && from !== DETAIL_ROUTE_SOURCE_REPORT_REIMBURSEMENT_ROLE
-    && from !== DETAIL_ROUTE_SOURCE_LINKED_DETAIL) {
+  if (!DETAIL_ROUTE_ALLOWED_SOURCES.has(from)) {
     return false
   }
 
@@ -676,10 +836,24 @@ const applyDetailRouteQuery = async () => {
   if (from === DETAIL_ROUTE_SOURCE_LINKED_DETAIL) {
     queryForm.userId = getSingleRouteQueryValue(route.query.userId)
     queryForm.id = getSingleRouteQueryValue(route.query.detailId)
+    queryForm.statisticsScope = 'LEDGER'
+    queryForm.excludeFilteredOut = false
     return true
   }
 
-  queryForm.userId = getSingleRouteQueryValue(route.query.userId)
+  const routeScope = getSingleRouteQueryValue(route.query.statisticsScope) as StatisticsScope
+  const routeFamilyMembers = parseFamilyMemberIdsQuery(route.query.familyMemberIds)
+  if (routeScope === 'FAMILY_EXTERNAL' || routeScope === 'ACTUAL' || routeScope === 'LEDGER') {
+    queryForm.statisticsScope = routeScope
+  }
+  if (queryForm.statisticsScope === 'FAMILY_EXTERNAL') {
+    queryForm.userId = ''
+    queryForm.familyMemberIds = routeFamilyMembers.length
+      ? routeFamilyMembers
+      : userOptions.value.map((item) => String(item.value))
+  } else {
+    queryForm.userId = getSingleRouteQueryValue(route.query.userId)
+  }
   queryForm.category = getSingleRouteQueryValue(route.query.category)
   queryForm.subjectId = getSingleRouteQueryValue(route.query.subjectId)
 
@@ -857,6 +1031,31 @@ const handleIsAdvanceQueryChange = () => {
 }
 
 const handleUserQueryChange = () => {
+  if (queryForm.userId && queryForm.statisticsScope === 'FAMILY_EXTERNAL') {
+    queryForm.statisticsScope = 'ACTUAL'
+  }
+  triggerQuerySearch()
+}
+
+const handleStatisticsScopeChange = (val: string | number | boolean) => {
+  const nextScope = String(val || 'ACTUAL') as StatisticsScope
+  queryForm.statisticsScope = nextScope
+  if (nextScope === 'FAMILY_EXTERNAL') {
+    queryForm.userId = ''
+    ensureFamilyMemberIdsInitialized()
+  } else if (nextScope === 'LEDGER') {
+    queryForm.excludeFilteredOut = false
+  }
+  triggerQuerySearch()
+}
+
+const handleFamilyMemberIdsChange = (values: Array<string | number | boolean>) => {
+  const normalized = values.map((v) => String(v)).filter(Boolean)
+  if (!normalized.length) {
+    Message.warning('全家对外口径至少需保留勾选一位家庭成员')
+    return
+  }
+  queryForm.familyMemberIds = normalized
   triggerQuerySearch()
 }
 
@@ -940,6 +1139,11 @@ const commonQueryColumns = createCommonQueryColumns({
 })
 
 const queryFormColumns: ColumnItem[] = reactive([
+  {
+    label: '统计口径',
+    field: 'statisticsScope',
+    span: { xs: 24, sm: 24, xxl: 24 },
+  },
   {
     label: '时间范围',
     field: 'timeFilter',
@@ -1041,6 +1245,14 @@ const buildDetailQuery = () => {
   } else {
     query.unselectedTagOnly = false
   }
+  if (query.statisticsScope === 'FAMILY_EXTERNAL') {
+    delete (query as typeof query & { userId?: string }).userId
+    if (!query.familyMemberIds?.length && userOptions.value.length) {
+      query.familyMemberIds = userOptions.value.map((item) => String(item.value))
+    }
+  } else {
+    delete (query as typeof query & { familyMemberIds?: string[] }).familyMemberIds
+  }
   return query
 }
 
@@ -1058,7 +1270,10 @@ const {
     }
     return listDetailAll(query)
   },
-  { immediate: false },
+  {
+    immediate: false,
+    paginationOption: isMobile() ? { defaultPageSize: 50 } : undefined,
+  },
 )
 
 const tablePagination = computed(() => (detailQueryMode.pageMode ? pagination : false))
@@ -1072,7 +1287,7 @@ const currentTableOffset = computed(() => (detailQueryMode.pageMode ? (paginatio
  * @update 2026-07-08 @Wangsongsong
  * @desc 补齐实际统计与总条数字段，保证接口失败时仍有完整兜底结构
  */
-const createDefaultStatistics = () => ({
+const createDefaultStatistics = (): DetailStatisticsResp => ({
   actualTotalExpense: 0,
   actualTotalIncome: 0,
   actualNetIncome: 0,
@@ -1081,6 +1296,10 @@ const createDefaultStatistics = () => ({
   totalIncome: 0,
   netIncome: 0,
   totalCount: 0,
+  externalTotalExpense: 0,
+  externalTotalIncome: 0,
+  externalBalance: 0,
+  externalRecordCount: 0,
 })
 
 const statistics = ref(createDefaultStatistics())
@@ -1174,10 +1393,10 @@ const columns = computed<TableInstance['columns']>(() => [
     // show: true,
   // },
   {
-    title: '报销状态',
+    title: '关联状态',
     dataIndex: 'reimburseStatus',
     slotName: 'reimburseStatus',
-    width: 130,
+    width: 185,
     align: 'center',
     show: true,
   },
@@ -1207,12 +1426,13 @@ const columns = computed<TableInstance['columns']>(() => [
     title: '操作',
     dataIndex: 'action',
     slotName: 'action',
-    width: 120,
+    width: 180,
     align: 'center',
     fixed: 'right',
     show: has.hasPermOr([
       'bookkeeping:detail:update',
       'bookkeeping:detail:reimburse',
+      'bookkeeping:detail:transfer',
       'bookkeeping:detail:delete',
     ]),
   },
@@ -1221,6 +1441,7 @@ const columns = computed<TableInstance['columns']>(() => [
 /** 重置查询条件 */
 const reset = () => {
   resetForm()
+  ensureFamilyMemberIdsInitialized()
   Object.assign(timePickerState, createDefaultDetailTimePickerState())
   temporaryTagOption.value = null
   searchMethod()
@@ -1248,14 +1469,152 @@ const onDelete = async (record: DetailResp) => {
 }
 
 const AddModalRef = ref<InstanceType<typeof AddModal>>()
+const QuickTransferDrawerRef = ref<InstanceType<typeof QuickTransferDrawer>>()
+const InternalTransferModalRef = ref<InstanceType<typeof InternalTransferModal>>()
 const ReimburseModalRef = ref<InstanceType<typeof ReimburseModal>>()
 const LinkAdvanceModalRef = ref<InstanceType<typeof LinkAdvanceModal>>()
 // 当前选中用于关联的明细
 const currentLinkDetail = ref<DetailResp | null>(null)
 
+interface DetailRowActionItem {
+  key: string
+  label: string
+  status?: 'normal' | 'warning' | 'danger' | 'success'
+  onClick: () => void
+}
+
+/**
+ * 按行状态与权限矩阵动态计算操作列表（严格遵循“≤2 项平铺、>2 项前 2 项平铺 + 其余下拉收纳”规范）。
+ */
+function buildPermittedRowActions(record: DetailResp): DetailRowActionItem[] {
+  const actions: DetailRowActionItem[] = []
+  const canEdit = has.hasPermOr(['bookkeeping:detail:update'])
+  const canList = has.hasPermOr(['bookkeeping:detail:list'])
+  const canReimburse = has.hasPermOr(['bookkeeping:detail:reimburse'])
+  const canTransfer = has.hasPermOr(['bookkeeping:detail:transfer'])
+  const canRemove = has.hasPermOr(['bookkeeping:detail:delete'])
+
+  if (canEdit) {
+    actions.push({
+      key: 'edit',
+      label: '修改',
+      onClick: () => onUpdate(record),
+    })
+  }
+
+  // 主关联动作：报销线与内部转账线严格强互斥，隐藏明细（hidden === 1）不开放跨账户关联
+  if (record.linkedDetailId) {
+    if (canList) {
+      actions.push({
+        key: 'viewReimburse',
+        label: '查看关联',
+        onClick: () => onViewLinkedDetail(record),
+      })
+    }
+  } else if (record.transferId) {
+    if (canList) {
+      actions.push({
+        key: 'viewTransfer',
+        label: '查看关联',
+        onClick: () => onViewTransfer(record),
+      })
+    }
+  } else if (record.isAdvance === 1) {
+    if (canReimburse && record.hidden !== 1) {
+      actions.push({
+        key: 'linkReimburse',
+        label: '关联报销',
+        onClick: () => onLinkReimburse(record),
+      })
+    }
+  } else if (record.isReimburseOther === 1) {
+    if (canReimburse && record.hidden !== 1) {
+      actions.push({
+        key: 'linkAdvance',
+        label: '关联垫付',
+        onClick: () => onLinkAdvance(record),
+      })
+    }
+  } else if (canTransfer && record.hidden !== 1) {
+    actions.push({
+      key: 'linkTransfer',
+      label: '关联转账',
+      onClick: () => onLinkTransfer(record),
+    })
+  }
+
+  // 次级解除与删除操作（自动收纳进“更多”下拉菜单）
+  if (record.linkedDetailId && canReimburse) {
+    actions.push({
+      key: 'unlinkReimburse',
+      label: '解除报销',
+      status: 'warning',
+      onClick: () => onUnlink(record),
+    })
+  }
+  if (record.transferId && canTransfer) {
+    actions.push({
+      key: 'unlinkTransfer',
+      label: '解除转账',
+      status: 'warning',
+      onClick: () => onUnlinkTransfer(record),
+    })
+  }
+  if (canRemove) {
+    actions.push({
+      key: 'delete',
+      label: '删除',
+      status: 'danger',
+      onClick: () => onDelete(record),
+    })
+  }
+  return actions
+}
+
+const getPrimaryRowActions = (record: DetailResp) => buildPermittedRowActions(record).slice(0, 2)
+const getMoreRowActions = (record: DetailResp) => buildPermittedRowActions(record).slice(2)
+
 /** 新增 */
 const onAdd = () => {
   AddModalRef.value?.onAdd()
+}
+
+/** 打开快捷“记转账”双边录入抽屉 */
+const onQuickTransfer = () => {
+  QuickTransferDrawerRef.value?.open()
+}
+
+/** 打开内部转账关联弹窗 */
+async function onLinkTransfer(record: DetailResp) {
+  currentLinkDetail.value = record
+  await nextTick()
+  InternalTransferModalRef.value?.open(record)
+}
+
+/** 查看已关联内部转账组详情 */
+async function onViewTransfer(record: DetailResp) {
+  currentLinkDetail.value = record
+  await nextTick()
+  InternalTransferModalRef.value?.openView(record)
+}
+
+/** 整组解除内部转账关联 */
+function onUnlinkTransfer(record: DetailResp) {
+  Modal.warning({
+    title: '确认解除内部转账关联',
+    content: `是否确认解除明细“${record.name}”所属的内部转账关联？解除后双边原始流水均完整保留。`,
+    hideCancel: false,
+    onBeforeOk: async () => {
+      try {
+        await unlinkInternalTransfer({ detailId: String(record.id) })
+        Message.success('已解除内部转账关联')
+        await searchMethod()
+        return true
+      } catch {
+        return false
+      }
+    },
+  })
 }
 
 /** 修改 */
@@ -1515,8 +1874,14 @@ watch(
 )
 
 onMounted(async () => {
+  if (isMobile()) {
+    setTimeout(() => {
+      tableRef.value?.toggleFullscreen?.()
+    }, 100)
+  }
   mittBus.on('footer-click', onFooterClick)
   await loadCommonFilterOptions()
+  ensureFamilyMemberIdsInitialized()
   await applyDetailRouteQuery()
   // 初始加载数据和统计
   await searchMethod()
@@ -1597,6 +1962,13 @@ onUnmounted(() => {
       .statistics-row-title {
         color: var(--color-white);
         background: var(--color-primary-light-4);
+      }
+    }
+
+    &.external {
+      .statistics-row-title {
+        color: var(--color-white);
+        background: rgb(var(--arcoblue-6));
       }
     }
 
@@ -1736,5 +2108,53 @@ onUnmounted(() => {
 .tag-deleted {
   text-decoration: line-through;
   opacity: 0.6;
+}
+
+.scope-query-panel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+
+  &__members {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 2px 10px;
+    border-radius: 6px;
+    background: var(--color-fill-2);
+  }
+
+  &__members-label {
+    font-size: 13px;
+    color: var(--color-text-2);
+    font-weight: 500;
+  }
+}
+
+.exclude-filter-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+
+  &__label {
+    font-size: 13px;
+    color: var(--color-text-2);
+  }
+}
+
+:deep(.is-scope-excluded-row) {
+  opacity: 0.62;
+}
+
+.dropdown-action--warning {
+  color: rgb(var(--orange-6));
+}
+
+.dropdown-action--danger {
+  color: rgb(var(--red-6));
 }
 </style>

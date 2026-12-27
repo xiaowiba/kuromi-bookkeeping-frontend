@@ -194,7 +194,14 @@ export const buildReportQuery = (
   if (form.hidden !== '' && form.hidden !== null && form.hidden !== undefined) {
     query.hidden = Number(form.hidden)
   }
-  if (form.userScope !== 'all' && form.userId) {
+  const effectiveScope: T.StatisticsScope =
+    form.statisticsScope || (form.userScope === 'family' ? 'FAMILY_EXTERNAL' : 'ACTUAL')
+  query.statisticsScope = effectiveScope
+  if (effectiveScope === 'FAMILY_EXTERNAL') {
+    if (form.familyMemberIds?.length) {
+      query.familyMemberIds = [...form.familyMemberIds]
+    }
+  } else if (form.userScope !== 'all' && form.userScope !== 'family' && form.userId) {
     query.userId = form.userId
   }
   return query

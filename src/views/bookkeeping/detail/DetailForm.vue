@@ -1,12 +1,16 @@
 <template>
-  <div class="detail-form-wrapper">
+  <div class="detail-form-wrapper" :class="{ 'mobile-modal': isMobile() }">
     <a-alert
-      v-if="showReimburseRoleLockedNotice"
+      v-if="hasRelationLock"
       class="reimburse-role-lock-alert"
       type="warning"
       show-icon
     >
-      该明细已存在报销关联，请先取消关联后再修改“是否报销他人”和“是否垫付”。
+      {{
+        transferId
+          ? '该明细已建立内部转账关联，金额、收支分类、所属用户、隐藏状态与报销角色已锁定；如需变更请先解除转账关联。'
+          : '该明细已建立报销关联，金额、收支分类、所属用户、隐藏状态与报销角色已锁定；如需变更请先解除报销关联。'
+      }}
     </a-alert>
     <GiForm ref="formRef" v-model="form" :columns="columns" :layout="formLayout" :size="formSize" />
   </div>
@@ -62,10 +66,13 @@ const dataId = ref('')
 const isUpdate = computed(() => !!dataId.value)
 const formRef = ref<InstanceType<typeof GiForm>>()
 const linkedDetailId = ref('')
+const transferId = ref('')
+const userIdDisabled = ref(false)
 const amountDisabled = ref(false)
 const categoryDisabled = ref(false)
 const isAdvanceDisabled = ref(false)
 const isReimburseOtherDisabled = ref(false)
+const hiddenDisabled = ref(false)
 
 interface AddForUserOptions {
   userId: string | number
@@ -73,10 +80,15 @@ interface AddForUserOptions {
   isAdvance?: number
   isReimburseOther?: number
   amount?: number
+  name?: string
+  detailDate?: string
+  remark?: string
+  userIdDisabled?: boolean
   amountDisabled?: boolean
   categoryDisabled?: boolean
   isAdvanceDisabled?: boolean
   isReimburseOtherDisabled?: boolean
+  hiddenDisabled?: boolean
 }
 
 /** 全部科目数据（原始） */
@@ -113,8 +125,8 @@ const isReimburseOtherOptions = computed<LabelValueState[]>(() => {
   }))
 })
 const isAdvanceOptions = isReimburseOtherOptions
-// 已关联报销关系的明细不允许在编辑弹窗里直接改角色字段，避免前后关系被改乱。
-const showReimburseRoleLockedNotice = computed(() => isUpdate.value && !!linkedDetailId.value)
+// 已建立报销关联或内部转账关联的明细统一锁定核心关联属性，须先显式解绑后方可变更。
+const hasRelationLock = computed(() => isUpdate.value && (!!linkedDetailId.value || !!transferId.value))
 
 const [form, resetForm] = useResetReactive({
   detailDate: new Date().toISOString().slice(0, 10),
@@ -136,6 +148,7 @@ const columns = computed<ColumnItem[]>(() => [
     span: 24,
     required: true,
     show: () => isAdmin.value,
+    disabled: () => hasRelationLock.value || userIdDisabled.value,
     props: {
       options: userOptions.value,
       placeholder: '请选择所属用户',
@@ -148,7 +161,7 @@ const columns = computed<ColumnItem[]>(() => [
     type: 'radio-group',
     span: 24,
     required: true,
-    disabled: () => categoryDisabled.value,
+    disabled: () => hasRelationLock.value || categoryDisabled.value,
     props: {
       options: bk_subject_category.value,
     },
@@ -190,7 +203,7 @@ const columns = computed<ColumnItem[]>(() => [
     type: 'input-number',
     span: 24,
     required: true,
-    disabled: () => amountDisabled.value,
+    disabled: () => hasRelationLock.value || amountDisabled.value,
     props: {
       min: 0.01,
       precision: 2,
@@ -239,7 +252,7 @@ const columns = computed<ColumnItem[]>(() => [
     type: 'radio-group',
     span: 24,
     show: () => form.category === 'expense',
-    disabled: () => showReimburseRoleLockedNotice.value || isReimburseOtherDisabled.value,
+    disabled: () => hasRelationLock.value || isReimburseOtherDisabled.value,
     props: { options: isReimburseOtherOptions.value },
   },
   // 表单只负责标记当前明细的报销角色；真正的双向关联在列表操作列中完成。
@@ -250,7 +263,7 @@ const columns = computed<ColumnItem[]>(() => [
     type: 'radio-group',
     span: 24,
     show: () => form.category === 'expense' && form.isReimburseOther !== 1,
-    disabled: () => showReimburseRoleLockedNotice.value || isAdvanceDisabled.value,
+    disabled: () => hasRelationLock.value || isAdvanceDisabled.value,
     props: { options: isAdvanceOptions.value },
   },
   {
@@ -269,7 +282,8 @@ const columns = computed<ColumnItem[]>(() => [
     field: 'hidden',
     type: 'switch',
     span: 24,
-    show: () => has.hasPermOr(['bk:hide-target:manage']) && privacyStore.isPrivacyMode,
+    show: () => has.hasPermOr(['bk:hide-target:manage']) && privacyStore.isPrivacyMode && !hiddenDisabled.value,
+    disabled: () => hasRelationLock.value || hiddenDisabled.value,
     props: {
       checkedValue: 1,
       uncheckedValue: 0,
@@ -416,11 +430,40 @@ const reset = () => {
   formRef.value?.formRef?.resetFields()
   resetForm()
   linkedDetailId.value = ''
+  transferId.value = ''
+  userIdDisabled.value = false
   amountDisabled.value = false
   categoryDisabled.value = false
   isAdvanceDisabled.value = false
   isReimburseOtherDisabled.value = false
+  hiddenDisabled.value = false
   subjectTagOptions.value = [{ label: '不选择标签', value: '' }]
+}
+
+/**
+ * 校验表单并构造标准明细请求载荷（不直接发起落库，供单事务补增对端并关联等复合接口复用）。
+ *
+ * @returns 校验通过返回请求载荷对象，校验不通过返回 null
+ * @author Wangsongsong
+ * @date 2026-12-25
+ */
+const validateAndBuildPayload = async () => {
+  const isInvalid = await formRef.value?.formRef?.validate()
+  if (isInvalid) return null
+  return {
+    userId: form.userId,
+    subjectId: form.subjectId,
+    tagId: form.tagId ? form.tagId : null,
+    name: form.name,
+    amount: form.amount,
+    detailDate: form.detailDate,
+    paymentMethod: form.paymentMethod,
+    paymentAccountId: form.paymentAccountId ? form.paymentAccountId : null,
+    isReimburseOther: form.category === 'expense' ? Number(form.isReimburseOther ?? 0) : 0,
+    isAdvance: (form.category === 'expense' && form.isReimburseOther !== 1) ? Number(form.isAdvance ?? 0) : 0,
+    remark: form.remark,
+    hidden: hiddenDisabled.value ? 0 : Number(form.hidden ?? 0),
+  }
 }
 
 /**
@@ -433,23 +476,8 @@ const reset = () => {
  */
 const save = async () => {
   try {
-    const isInvalid = await formRef.value?.formRef?.validate()
-    if (isInvalid) return false
-    const payload = {
-      userId: form.userId,
-      subjectId: form.subjectId,
-      tagId: form.tagId ? form.tagId : null,
-      name: form.name,
-      amount: form.amount,
-      detailDate: form.detailDate,
-      paymentMethod: form.paymentMethod,
-      paymentAccountId: form.paymentAccountId ? form.paymentAccountId : null,
-      // isNecessary: Number(form.isNecessary ?? 1),
-      isReimburseOther: form.category === 'expense' ? Number(form.isReimburseOther ?? 0) : 0,
-      isAdvance: (form.category === 'expense' && form.isReimburseOther !== 1) ? Number(form.isAdvance ?? 0) : 0,
-      remark: form.remark,
-      hidden: Number(form.hidden ?? 0),
-    }
+    const payload = await validateAndBuildPayload()
+    if (!payload) return false
     if (isUpdate.value) {
       await updateDetail(payload, dataId.value)
       Message.success('修改成功')
@@ -503,19 +531,37 @@ const onAddForUser = async (options: AddForUserOptions) => {
   if (isAdmin.value) {
     tasks.push(loadUserOptions())
   }
-  await Promise.all(tasks)
+  const [, accounts] = await Promise.all(tasks)
 
   form.userId = String(options.userId)
+  if (accounts && Array.isArray(accounts)) {
+    const defaultAccount = accounts.find((item: any) => item.status === 1 && item.isDefault === 1)
+    if (defaultAccount) {
+      form.paymentAccountId = String(defaultAccount.id)
+    }
+  }
   form.category = options.category || 'expense'
+  await new Promise((resolve) => setTimeout(resolve, 0))
   form.isAdvance = Number(options.isAdvance ?? 0)
   form.isReimburseOther = Number(options.isReimburseOther ?? 0)
   if (options.amount != null) {
     form.amount = options.amount
   }
+  if (options.name) {
+    form.name = options.name
+  }
+  if (options.detailDate) {
+    form.detailDate = options.detailDate
+  }
+  if (options.remark !== undefined) {
+    form.remark = options.remark
+  }
+  userIdDisabled.value = !!options.userIdDisabled
   amountDisabled.value = !!options.amountDisabled
   categoryDisabled.value = !!options.categoryDisabled
   isAdvanceDisabled.value = !!options.isAdvanceDisabled
   isReimburseOtherDisabled.value = !!options.isReimburseOtherDisabled
+  hiddenDisabled.value = !!options.hiddenDisabled
 }
 
 /**
@@ -536,6 +582,7 @@ const onUpdate = async (id: string) => {
   await Promise.all(tasks)
   const { data } = await getDetail(id)
   linkedDetailId.value = String(data.linkedDetailId ?? '')
+  transferId.value = String(data.transferId ?? '')
   await loadPaymentAccountOptions(data.userId)
   if (data.amount != null) {
     data.amount = Math.abs(data.amount) as any
@@ -571,7 +618,7 @@ const onUpdate = async (id: string) => {
   }
 }
 
-defineExpose({ onAdd, onAddForUser, onUpdate, save, reset })
+defineExpose({ onAdd, onAddForUser, onUpdate, save, validateAndBuildPayload, reset })
 </script>
 
 <style scoped lang="scss">
@@ -583,5 +630,32 @@ defineExpose({ onAdd, onAddForUser, onUpdate, save, reset })
 
 .reimburse-role-lock-alert {
   margin-bottom: 4px;
+}
+
+.detail-form-wrapper.mobile-modal {
+  :deep(.arco-form) {
+    .arco-form-item {
+      margin-bottom: 12px;
+    }
+
+    .arco-form-item-label-col {
+      font-size: 17px;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+
+    .arco-input,
+    .arco-textarea,
+    .arco-input-number,
+    .arco-picker,
+    .arco-select-view {
+      font-size: 18px;
+      padding: 8px 12px;
+    }
+
+    .arco-radio-group {
+      font-size: 17px;
+    }
+  }
 }
 </style>

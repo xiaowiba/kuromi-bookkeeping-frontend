@@ -521,6 +521,7 @@ export const useBookkeepingCommonFilters = <TForm extends CommonFilterForm>(
 
   return {
     isAdmin,
+    userOptions,
     allSubjects,
     subjectTags,
     userQueryOptions,

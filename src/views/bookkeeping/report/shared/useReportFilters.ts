@@ -72,7 +72,24 @@ export const useReportFilters = () => {
   }
 
   /** 按用户范围回填真实 userId，保证查询参数始终可直接提交。 */
+  const ensureFamilyMemberIdsInitialized = () => {
+    if (!filterForm.familyMemberIds.length && userSelectOptions.value.length) {
+      filterForm.familyMemberIds = userSelectOptions.value.map((item) => String(item.value))
+    }
+  }
+
   const syncUserScope = () => {
+    if (filterForm.userScope === 'family') {
+      filterForm.userId = ''
+      filterForm.statisticsScope = 'FAMILY_EXTERNAL'
+      ensureFamilyMemberIdsInitialized()
+      return
+    }
+
+    if (filterForm.statisticsScope === 'FAMILY_EXTERNAL') {
+      filterForm.statisticsScope = 'ACTUAL'
+    }
+
     if (filterForm.userScope === 'all') {
       filterForm.userId = ''
       return
@@ -92,6 +109,9 @@ export const useReportFilters = () => {
   /** Web 端单选查询直接走这个入口，同步 userScope 供移动端继续复用。 */
   const setSelectedUser = (value?: string | number | null) => {
     const normalizedValue = String(value ?? '')
+    if (filterForm.statisticsScope === 'FAMILY_EXTERNAL') {
+      filterForm.statisticsScope = 'ACTUAL'
+    }
     if (!normalizedValue) {
       filterForm.userScope = 'all'
       filterForm.userId = ''
@@ -100,6 +120,31 @@ export const useReportFilters = () => {
 
     filterForm.userId = normalizedValue
     filterForm.userScope = normalizedValue === currentUserId.value ? 'current' : 'specific'
+  }
+
+  /** 切换统计口径（ACTUAL / FAMILY_EXTERNAL / LEDGER）并联动用户范围。 */
+  const setStatisticsScope = (scope: T.StatisticsScope) => {
+    filterForm.statisticsScope = scope
+    if (scope === 'FAMILY_EXTERNAL') {
+      filterForm.userScope = 'family'
+      filterForm.userId = ''
+      ensureFamilyMemberIdsInitialized()
+      return
+    }
+    if (filterForm.userScope === 'family') {
+      filterForm.userScope = isAdmin.value ? 'all' : 'current'
+      filterForm.userId = isAdmin.value ? '' : currentUserId.value
+    }
+  }
+
+  /** 更新全家对外口径的动态家庭成员集合（至少保留 1 人）。 */
+  const setFamilyMemberIds = (memberIds: string[]): boolean => {
+    const cleaned = memberIds.map((id) => String(id).trim()).filter(Boolean)
+    if (!cleaned.length) {
+      return false
+    }
+    filterForm.familyMemberIds = cleaned
+    return true
   }
 
   /** 超管默认放开到“全部用户”，避免首次进入报表时只看自己。 */
@@ -114,12 +159,14 @@ export const useReportFilters = () => {
 
   const loadFilterOptions = async () => {
     await loadCommonFilterOptions()
+    ensureFamilyMemberIdsInitialized()
     ensureAdminDefaultScope()
     syncUserScope()
   }
 
   const resetFilters = () => {
     Object.assign(filterForm, createDefaultFilterForm())
+    ensureFamilyMemberIdsInitialized()
     syncDateRangeByPreset(filterForm.datePreset)
     syncUserScope()
     Object.assign(rankingPage, { page: 1, size: REPORT_DEFAULT_PAGE_SIZE, sort: [...REPORT_DEFAULT_SORT] })
@@ -186,6 +233,7 @@ export const useReportFilters = () => {
   )
 
   watch(userSelectOptions, () => {
+    ensureFamilyMemberIdsInitialized()
     syncUserScope()
   })
 
@@ -210,6 +258,8 @@ export const useReportFilters = () => {
     resetFilters,
     resetRankingPage,
     setSelectedUser,
+    setStatisticsScope,
+    setFamilyMemberIds,
     buildDashboardQuery,
     buildRankingQuery,
   }

@@ -19,6 +19,39 @@
         </a-tag>
       </template>
 
+      <template #statisticsScope>
+        <div class="report-scope-panel">
+          <a-radio-group
+            :model-value="filterFormModel.statisticsScope"
+            type="button"
+            size="small"
+            :disabled="loading"
+            @change="handleScopeChange"
+          >
+            <a-radio
+              v-for="item in statisticsScopeOptions"
+              :key="item.value"
+              :value="item.value"
+            >
+              {{ item.label }}
+            </a-radio>
+          </a-radio-group>
+
+          <div
+            v-if="filterFormModel.statisticsScope === 'FAMILY_EXTERNAL'"
+            class="report-scope-panel__members"
+          >
+            <span class="report-scope-panel__label">计入家庭成员：</span>
+            <a-checkbox-group
+              :model-value="filterFormModel.familyMemberIds"
+              :options="familyMemberCheckOptions"
+              :disabled="loading"
+              @change="handleFamilyMembersChange"
+            />
+          </div>
+        </div>
+      </template>
+
       <template #timeFilter>
         <div class="detail-time-filter">
           <a-radio-group
@@ -234,14 +267,16 @@
  * @desc 补充报表筛选栏与父级筛选状态的同步关系说明
  */
 import dayjs from 'dayjs'
+import { Message } from '@arco-design/web-vue'
 import { computed, nextTick, reactive, watch } from 'vue'
-import type { DetailDatePreset, DetailTimeMode, ReportFilterForm } from '@/apis/bookkeeping/type'
+import type { DetailDatePreset, DetailTimeMode, ReportFilterForm, StatisticsScope } from '@/apis/bookkeeping/type'
 import type { ColumnItem } from '@/components/GiForm'
 import type { LabelValueState } from '@/types/global'
 import {
   DETAIL_DATE_PRESET_OPTIONS,
   DETAIL_DEFAULT_DATE_PRESET,
   DETAIL_TIME_MODE_OPTIONS,
+  STATISTICS_SCOPE_OPTIONS,
   type DetailTimePickerState,
   createDefaultDetailTimePickerState,
   getDetailMonthRange,
@@ -261,6 +296,8 @@ interface Props {
   yesNoOptions: LabelValueState[]
   userQueryOptions: LabelValueState[]
   onSelectUser: (value?: string | number | null) => void
+  onSelectScope?: (scope: StatisticsScope) => void
+  onChangeFamilyMembers?: (memberIds: string[]) => boolean
   isAdmin: boolean
   privacyMode?: boolean
   privacyRemainingText?: string
@@ -288,6 +325,16 @@ const filterFormModel = computed({
 const timePickerState = reactive<DetailTimePickerState>(createDefaultDetailTimePickerState())
 const detailTimeModeOptions = DETAIL_TIME_MODE_OPTIONS
 const detailDatePresetOptions = DETAIL_DATE_PRESET_OPTIONS
+const statisticsScopeOptions = STATISTICS_SCOPE_OPTIONS
+
+const familyMemberCheckOptions = computed(() =>
+  props.userQueryOptions
+    .filter((item) => String(item.value ?? '') !== '')
+    .map((item) => ({
+      label: String(item.label),
+      value: String(item.value),
+    })),
+)
 
 /** 自定义范围选择器在桌面端使用固定宽度，避免占满整行。 */
 const detailRangePickerStyle = {
@@ -298,7 +345,10 @@ const detailRangePickerStyle = {
 }
 
 const selectedUserId = computed({
-  get: () => (filterFormModel.value.userScope === 'all' ? '' : filterFormModel.value.userId),
+  get: () =>
+    filterFormModel.value.userScope === 'all' || filterFormModel.value.userScope === 'family'
+      ? ''
+      : filterFormModel.value.userId,
   set: (value) => {
     props.onSelectUser(value)
   },
@@ -313,6 +363,11 @@ const activeDateRangeText = computed(() => {
 })
 
 const queryFormColumns: ColumnItem<ReportFilterForm>[] = reactive([
+  {
+    label: '统计口径',
+    field: 'statisticsScope',
+    span: { xs: 24, sm: 24, xxl: 24 },
+  },
   {
     label: '时间范围',
     field: 'timeFilter',
@@ -572,6 +627,30 @@ const handleUserChange = () => {
   triggerSearch()
 }
 
+const handleScopeChange = (val: string | number | boolean) => {
+  const nextScope = String(val || 'ACTUAL') as StatisticsScope
+  if (props.onSelectScope) {
+    props.onSelectScope(nextScope)
+  } else {
+    filterFormModel.value.statisticsScope = nextScope
+  }
+  triggerSearch()
+}
+
+const handleFamilyMembersChange = (values: Array<string | number | boolean>) => {
+  const ids = values.map((v) => String(v)).filter(Boolean)
+  if (!ids.length) {
+    Message.warning('全家对外口径至少需保留勾选一位家庭成员')
+    return
+  }
+  if (props.onChangeFamilyMembers) {
+    if (!props.onChangeFamilyMembers(ids)) return
+  } else {
+    filterFormModel.value.familyMemberIds = ids
+  }
+  triggerSearch()
+}
+
 watch(
   () => [filterFormModel.value.timeMode, filterFormModel.value.startDate, filterFormModel.value.endDate, filterFormModel.value.datePreset],
   () => {
@@ -591,6 +670,30 @@ watch(
 
 .report-filter-bar :deep(.arco-card-body) {
   padding: 18px;
+}
+
+.report-scope-panel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+
+  &__members {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 2px 10px;
+    border-radius: 6px;
+    background: var(--color-fill-2);
+  }
+
+  &__label {
+    font-size: 13px;
+    color: var(--color-text-2);
+    font-weight: 500;
+  }
 }
 
 .detail-time-filter {

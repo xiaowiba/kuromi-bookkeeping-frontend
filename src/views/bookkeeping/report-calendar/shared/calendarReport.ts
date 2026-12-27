@@ -77,6 +77,8 @@ export const createDefaultReportCalendarForm = (): T.ReportCalendarFilterForm =>
   isReimburseOther: '',
   isAdvance: '',
   userId: '',
+  statisticsScope: 'ACTUAL',
+  familyMemberIds: [],
 })
 
 export const createEmptyReportCalendar = (): T.ReportCalendarResp => ({
@@ -93,6 +95,10 @@ export const createEmptyReportCalendar = (): T.ReportCalendarResp => ({
     totalIncome: 0,
     balance: 0,
     recordCount: 0,
+    externalTotalExpense: 0,
+    externalTotalIncome: 0,
+    externalBalance: 0,
+    externalRecordCount: 0,
   },
   defaultSelectedDate: '',
   dayStats: [],

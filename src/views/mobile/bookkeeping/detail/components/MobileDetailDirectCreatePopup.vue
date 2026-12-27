@@ -18,9 +18,218 @@
             <h3 class="mobile-direct-create__title">{{ popupTitle }}</h3>
           </div>
 
+          <!-- 新增态模式切换：记普通收支 vs 快捷记转账 -->
+          <div v-if="!isUpdate && canCreateTransfer" class="mobile-field">
+            <label class="mobile-field__label">记账类型</label>
+            <div class="mobile-direct-create__category-group" role="radiogroup" aria-label="记账类型">
+              <t-button
+                block
+                size="large"
+                variant="text"
+                class="mobile-direct-create__category-btn"
+                :class="{ 'is-active': entryMode === 'detail' }"
+                @click="switchEntryMode('detail')"
+              >
+                记收支
+              </t-button>
+              <t-button
+                block
+                size="large"
+                variant="text"
+                class="mobile-direct-create__category-btn"
+                :class="{ 'is-active': entryMode === 'transfer' }"
+                @click="switchEntryMode('transfer')"
+              >
+                记转账
+              </t-button>
+            </div>
+          </div>
+
+          <!-- 已关联明细编辑锁定提示 -->
+          <div v-if="isRelationLocked" class="mobile-direct-create__lock-banner">
+            {{
+              form.transferId
+                ? '该明细已关联内部转账，分类、金额、用户、隐藏状态与报销角色已锁定；如需修改请先解除关联。'
+                : '该明细已建立报销关联，分类、金额、用户、隐藏状态与报销角色已锁定；如需修改请先解除关联。'
+            }}
+          </div>
+
+          <!-- 快捷“记转账”双边录入表单 -->
+          <template v-if="!isUpdate && entryMode === 'transfer'">
+            <div class="mobile-field">
+              <label class="mobile-field__label">转出账户（记支出）</label>
+              <select
+                v-model="transferForm.outUserId"
+                class="mobile-select"
+                @change="handleTransferOutUserChange"
+              >
+                <option v-for="item in userOptions" :key="item.value" :value="String(item.value)">
+                  {{ item.label }}
+                </option>
+              </select>
+            </div>
+
+            <div class="mobile-field">
+              <label class="mobile-field__label">转出科目</label>
+              <select
+                v-model="transferForm.outSubjectId"
+                class="mobile-select"
+                @change="handleTransferOutSubjectChange"
+              >
+                <option value="">请选择转出支出科目</option>
+                <option v-for="sub in transferExpenseSubjects" :key="sub.id" :value="String(sub.id)">
+                  {{ sub.name }}
+                </option>
+              </select>
+            </div>
+
+            <div v-if="transferOutTags.length" class="mobile-field">
+              <label class="mobile-field__label">转出标签</label>
+              <select v-model="transferForm.outTagId" class="mobile-select">
+                <option value="">不选择标签</option>
+                <option v-for="tag in transferOutTags" :key="tag.id" :value="String(tag.id)">
+                  {{ tag.name }}
+                </option>
+              </select>
+            </div>
+
+            <div class="mobile-field">
+              <label class="mobile-field__label">转出支付方式 / 账号</label>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+                <select v-model="transferForm.outPaymentMethod" class="mobile-select">
+                  <option v-for="pm in paymentMethodOptions" :key="pm.value" :value="pm.value">
+                    {{ pm.label }}
+                  </option>
+                </select>
+                <select v-model="transferForm.outPaymentAccountId" class="mobile-select">
+                  <option value="">不选支付账号</option>
+                  <option v-for="acc in transferOutAccounts" :key="acc.id" :value="String(acc.id)">
+                    {{ acc.name }}
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mobile-field">
+              <label class="mobile-field__label">转入账户（记收入）</label>
+              <select
+                v-model="transferForm.inUserId"
+                class="mobile-select"
+                @change="handleTransferInUserChange"
+              >
+                <option v-for="item in transferInUserOptions" :key="item.value" :value="String(item.value)">
+                  {{ item.label }}
+                </option>
+              </select>
+            </div>
+
+            <div class="mobile-field">
+              <label class="mobile-field__label">转入科目</label>
+              <select
+                v-model="transferForm.inSubjectId"
+                class="mobile-select"
+                @change="handleTransferInSubjectChange"
+              >
+                <option value="">请选择转入收入科目</option>
+                <option v-for="sub in transferIncomeSubjects" :key="sub.id" :value="String(sub.id)">
+                  {{ sub.name }}
+                </option>
+              </select>
+            </div>
+
+            <div v-if="transferInTags.length" class="mobile-field">
+              <label class="mobile-field__label">转入标签</label>
+              <select v-model="transferForm.inTagId" class="mobile-select">
+                <option value="">不选择标签</option>
+                <option v-for="tag in transferInTags" :key="tag.id" :value="String(tag.id)">
+                  {{ tag.name }}
+                </option>
+              </select>
+            </div>
+
+            <div class="mobile-field">
+              <label class="mobile-field__label">转入支付方式 / 账号</label>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+                <select v-model="transferForm.inPaymentMethod" class="mobile-select">
+                  <option v-for="pm in paymentMethodOptions" :key="pm.value" :value="pm.value">
+                    {{ pm.label }}
+                  </option>
+                </select>
+                <select v-model="transferForm.inPaymentAccountId" class="mobile-select">
+                  <option value="">不选支付账号</option>
+                  <option v-for="acc in transferInAccounts" :key="acc.id" :value="String(acc.id)">
+                    {{ acc.name }}
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mobile-field">
+              <label class="mobile-field__label">明细名称</label>
+              <t-input
+                v-model="form.name"
+                class="mobile-direct-create__td-control mobile-direct-create__name-input"
+                placeholder="例如：工资转家庭公户"
+                :maxlength="MAX_DETAIL_NAME_LENGTH"
+                clearable
+              />
+            </div>
+
+            <div class="mobile-field">
+              <label class="mobile-field__label">转账金额</label>
+              <t-button
+                block
+                size="large"
+                variant="text"
+                class="mobile-direct-create__value-field"
+                @click="amountKeyboardVisible = true"
+              >
+                <span class="mobile-direct-create__field-main mobile-direct-create__value-text">
+                  {{ form.amount ? `￥ ${form.amount}` : '￥ 0' }}
+                </span>
+                <template #suffix>
+                  <small class="mobile-direct-create__value-placeholder">
+                    {{ form.amount ? '已录入金额' : '点击输入金额' }}
+                  </small>
+                </template>
+              </t-button>
+            </div>
+
+            <div class="mobile-field">
+              <label class="mobile-field__label">转账日期</label>
+              <t-button
+                block
+                size="large"
+                variant="text"
+                class="mobile-direct-create__value-field"
+                @click="openDatePicker"
+              >
+                <span class="mobile-direct-create__field-main mobile-direct-create__value-text">
+                  {{ form.detailDate || '请选择日期' }}
+                </span>
+                <template #suffix>
+                  <small class="mobile-direct-create__value-placeholder">点击选择</small>
+                </template>
+              </t-button>
+            </div>
+
+            <div class="mobile-field">
+              <label class="mobile-field__label">备注</label>
+              <t-textarea
+                v-model="form.remark"
+                class="mobile-direct-create__td-control"
+                placeholder="选填，补充本次内部转账说明"
+                :maxlength="MAX_DETAIL_REMARK_LENGTH"
+                :indicator="true"
+                :autosize="{ minRows: 1, maxRows: 2 }"
+              />
+            </div>
+          </template>
+
+          <template v-else>
           <div v-if="isAdmin" class="mobile-field">
             <label class="mobile-field__label">记账用户</label>
-            <select v-model="form.userId" class="mobile-select">
+            <select v-model="form.userId" class="mobile-select" :disabled="isRelationLocked">
               <option value="">请选择用户</option>
               <option v-for="item in userOptions" :key="item.value" :value="item.value">
                 {{ item.label }}
@@ -39,6 +248,7 @@
                 variant="text"
                 class="mobile-direct-create__category-btn"
                 :class="{ 'is-active': form.category === item.value }"
+                :disabled="isRelationLocked"
                 @click="handleCategoryChange(item.value)"
               >
                 {{ item.label }}
@@ -132,13 +342,21 @@
 
           <div class="mobile-field">
             <label class="mobile-field__label">金额</label>
-            <t-button block size="large" variant="text" class="mobile-direct-create__value-field" @click="amountKeyboardVisible = true">
+            <t-button
+              block
+              size="large"
+              variant="text"
+              class="mobile-direct-create__value-field"
+              :class="{ 'is-disabled': isRelationLocked }"
+              :disabled="isRelationLocked"
+              @click="openAmountKeyboard"
+            >
               <span class="mobile-direct-create__field-main mobile-direct-create__value-text">
                 {{ form.amount ? `￥ ${form.amount}` : '￥ 0' }}
               </span>
               <template #suffix>
                 <small class="mobile-direct-create__value-placeholder">
-                  {{ form.amount ? '已录入金额' : '点击输入金额' }}
+                  {{ isRelationLocked ? '关联中已锁定' : form.amount ? '已录入金额' : '点击输入金额' }}
                 </small>
               </template>
             </t-button>
@@ -215,7 +433,7 @@
             />
           </div>
 
-          <div v-if="canManageHidden" class="mobile-direct-create__switch-card">
+          <div v-if="canManageHidden && !isRelationLocked" class="mobile-direct-create__switch-card">
             <div>
               <p class="mobile-direct-create__switch-title">隐藏此笔</p>
               <!-- small class="mobile-direct-create__switch-desc">当前已进入隐私模式，可选择隐藏本次明细</small -->
@@ -226,6 +444,7 @@
               :custom-value="[1, 0]"
             />
           </div>
+          </template>
         </div>
       </template>
 
@@ -480,9 +699,10 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import MobileAmountKeyboard from './MobileAmountKeyboard.vue'
 import MobileDetailFormSkeleton from './MobileDetailFormSkeleton.vue'
 import { addDetail, getDetail, updateDetail } from '@/apis/bookkeeping/detail'
+import { quickCreateInternalTransfer } from '@/apis/bookkeeping/internal-transfer'
 import { listSubject } from '@/apis/bookkeeping/subject'
 import { listSubjectTagAll } from '@/apis/bookkeeping/subject-tag'
-import { listMyPaymentAccount } from '@/apis/bookkeeping/payment-account'
+import { listMyPaymentAccount, listPaymentAccount } from '@/apis/bookkeeping/payment-account'
 import type { PaymentAccountResp, SubjectResp, SubjectTagResp } from '@/apis/bookkeeping/type'
 import BookkeepingSubjectIcon from '@/components/BookkeepingSubjectIcon/index.vue'
 import { useDict } from '@/hooks/app'
@@ -544,14 +764,27 @@ const popupVisible = computed({
 })
 const currentDetailId = computed(() => props.detailId || '')
 const isUpdate = computed(() => !!currentDetailId.value)
-const popupEyebrow = computed(() => (isUpdate.value ? '移动端编辑明细' : '移动端新增明细'))
-const popupTitle = computed(() => (isUpdate.value ? '编辑明细' : '填写明细'))
+const entryMode = ref<'detail' | 'transfer'>('detail')
+const canCreateTransfer = computed(() =>
+  has.hasPermOr(['bookkeeping:detail:transfer']) && has.hasPermOr(['bookkeeping:detail:create']),
+)
+const popupEyebrow = computed(() => {
+  if (isUpdate.value) return '移动端编辑明细'
+  return entryMode.value === 'transfer' ? '移动端快捷记转账' : '移动端新增明细'
+})
+const popupTitle = computed(() => {
+  if (isUpdate.value) return '编辑明细'
+  return entryMode.value === 'transfer' ? '家庭内部记转账' : '填写明细'
+})
 const currentLoginDisplayName = computed(() => {
   const nickname = String(userStore.userInfo.nickname || '').trim()
   const username = String(userStore.userInfo.username || '').trim()
   return nickname || username
 })
-const submitButtonText = computed(() => (isUpdate.value ? '保存' : '完成'))
+const submitButtonText = computed(() => {
+  if (isUpdate.value) return '保存'
+  return entryMode.value === 'transfer' ? '生成转账' : '完成'
+})
 
 const optionsLoading = ref(false)
 const submitting = ref(false)
@@ -622,21 +855,56 @@ const createDefaultForm = () => ({
   isAdvance: 0,
   isReimburseOther: 0,
   linkedDetailId: '',
+  transferId: '',
   remark: '',
   hidden: 0,
 })
 
 const form = reactive(createDefaultForm())
 
+const createDefaultTransferForm = () => ({
+  outUserId: String(userStore.userInfo.id || ''),
+  outSubjectId: '',
+  outTagId: '',
+  outPaymentMethod: 'default',
+  outPaymentAccountId: '',
+  inUserId: '',
+  inSubjectId: '',
+  inTagId: '',
+  inPaymentMethod: 'default',
+  inPaymentAccountId: '',
+})
+
+const transferForm = reactive(createDefaultTransferForm())
+const transferOutTags = ref<SubjectTagResp[]>([])
+const transferInTags = ref<SubjectTagResp[]>([])
+const transferOutAccounts = ref<PaymentAccountResp[]>([])
+const transferInAccounts = ref<PaymentAccountResp[]>([])
+
+const transferExpenseSubjects = computed(() =>
+  allSubjects.value.filter((item) => item.status === 1 && item.category === 'expense'),
+)
+const transferIncomeSubjects = computed(() =>
+  allSubjects.value.filter((item) => item.status === 1 && item.category === 'income'),
+)
+const transferInUserOptions = computed(() =>
+  userOptions.value.filter((item) => String(item.value) !== String(transferForm.outUserId)),
+)
+
 // const necessaryFieldLabel = computed(() => (form.category === 'income' ? '是否必要收入' : '是否必要支出'))
 const isExpenseCategory = computed(() => form.category === 'expense')
-const isAdvanceFieldLocked = computed(() =>
-  isUpdate.value && (!!form.linkedDetailId || Number(form.isReimburseOther) === 1),
+const isRelationLocked = computed(
+  () => isUpdate.value && (!!form.linkedDetailId || !!form.transferId),
+)
+const isAdvanceFieldLocked = computed(
+  () =>
+    isUpdate.value
+    && (!!form.linkedDetailId || !!form.transferId || Number(form.isReimburseOther) === 1),
 )
 const isAdvanceFieldHint = computed(() => {
   if (!isAdvanceFieldLocked.value) return ''
-  if (form.linkedDetailId) {
-    return '需要先解除关联后才能修改报销角色'
+  if (form.linkedDetailId || form.transferId) {
+    return '需要先解除关联后才能修改报销或转账角色'
   }
   return '当前明细为报销他人角色，移动端不支持切换为垫付'
 })
@@ -706,8 +974,14 @@ const resolvePaymentMethodMarker = (label: string) => String(label || '').trim()
 const resolvePaymentAccountMarker = (label: string) => String(label || '').trim().slice(0, 1) || 'A'
 
 const resetState = () => {
+  entryMode.value = 'detail'
   Object.assign(form, createDefaultForm())
+  Object.assign(transferForm, createDefaultTransferForm())
   subjectTags.value = []
+  transferOutTags.value = []
+  transferInTags.value = []
+  transferOutAccounts.value = []
+  transferInAccounts.value = []
   tempSubjectId.value = ''
   tempTagId.value = ''
   tempPaymentMethod.value = form.paymentMethod
@@ -781,6 +1055,7 @@ const fillFormByDetail = async (id: string) => {
     isAdvance: Number(data.isAdvance ?? 0) === 1 ? 1 : 0,
     isReimburseOther: Number(data.isReimburseOther ?? 0) === 1 ? 1 : 0,
     linkedDetailId: data.linkedDetailId ? String(data.linkedDetailId) : '',
+    transferId: data.transferId ? String(data.transferId) : '',
     remark: data.remark || '',
     hidden: data.hidden ?? 0,
   })
@@ -794,11 +1069,117 @@ const fillFormByDetail = async (id: string) => {
 }
 
 const ensureOptionsLoaded = async () => {
-  const tasks: Promise<any>[] = [loadSubjectOptions(), loadPaymentAccountOptions()]
-  if (isAdmin.value) {
-    tasks.push(loadUserOptions())
-  }
+  const tasks: Promise<any>[] = [loadSubjectOptions(), loadPaymentAccountOptions(), loadUserOptions()]
   return await Promise.all(tasks)
+}
+
+const fetchUserAccountsForTransfer = async (targetUserId: string): Promise<PaymentAccountResp[]> => {
+  if (!targetUserId) return []
+  try {
+    if (String(targetUserId) === String(userStore.userInfo.id)) {
+      return await loadPaymentAccountOptions()
+    }
+    const { data } = await listPaymentAccount({ userId: targetUserId, page: 1, size: 200 } as any)
+    return ((data as any)?.list ?? []).filter((item: PaymentAccountResp) => item.status === 1)
+  } catch {
+    return []
+  }
+}
+
+const handleTransferOutUserChange = async () => {
+  if (transferForm.inUserId && String(transferForm.inUserId) === String(transferForm.outUserId)) {
+    const nextIn = transferInUserOptions.value[0]
+    transferForm.inUserId = nextIn ? String(nextIn.value) : ''
+    if (transferForm.inUserId) {
+      await handleTransferInUserChange()
+    }
+  }
+  transferOutAccounts.value = await fetchUserAccountsForTransfer(transferForm.outUserId)
+  const defaultAcc = transferOutAccounts.value.find((item: any) => item.isDefault === 1)
+  transferForm.outPaymentAccountId = defaultAcc ? String(defaultAcc.id) : ''
+}
+
+const handleTransferInUserChange = async () => {
+  transferInAccounts.value = await fetchUserAccountsForTransfer(transferForm.inUserId)
+  const defaultAcc = transferInAccounts.value.find((item: any) => item.isDefault === 1)
+  transferForm.inPaymentAccountId = defaultAcc ? String(defaultAcc.id) : ''
+}
+
+const handleTransferOutSubjectChange = async () => {
+  if (!transferForm.outSubjectId) {
+    transferOutTags.value = []
+    transferForm.outTagId = ''
+    return
+  }
+  try {
+    const { data } = await listSubjectTagAll({ subjectId: transferForm.outSubjectId })
+    transferOutTags.value = (data ?? []).filter((item) => item.status === 1)
+    const defaultTag = transferOutTags.value.find((item) => item.isDefault)
+    transferForm.outTagId = defaultTag ? String(defaultTag.id) : ''
+  } catch {
+    transferOutTags.value = []
+    transferForm.outTagId = ''
+  }
+}
+
+const handleTransferInSubjectChange = async () => {
+  if (!transferForm.inSubjectId) {
+    transferInTags.value = []
+    transferForm.inTagId = ''
+    return
+  }
+  try {
+    const { data } = await listSubjectTagAll({ subjectId: transferForm.inSubjectId })
+    transferInTags.value = (data ?? []).filter((item) => item.status === 1)
+    const defaultTag = transferInTags.value.find((item) => item.isDefault)
+    transferForm.inTagId = defaultTag ? String(defaultTag.id) : ''
+  } catch {
+    transferInTags.value = []
+    transferForm.inTagId = ''
+  }
+}
+
+const switchEntryMode = async (mode: 'detail' | 'transfer') => {
+  if (entryMode.value === mode) return
+  entryMode.value = mode
+  if (mode === 'transfer') {
+    const selfId = String(userStore.userInfo.id || '')
+    const hasSelf = userOptions.value.some((item) => String(item.value) === selfId)
+    transferForm.outUserId = hasSelf
+      ? selfId
+      : userOptions.value[0]
+        ? String(userOptions.value[0].value)
+        : ''
+    const candidatesIn = userOptions.value.filter(
+      (item) => String(item.value) !== String(transferForm.outUserId),
+    )
+    const familyOpt = candidatesIn.find((item) => String(item.label).includes('家庭'))
+    transferForm.inUserId = familyOpt
+      ? String(familyOpt.value)
+      : candidatesIn[0]
+        ? String(candidatesIn[0].value)
+        : ''
+
+    const outSub =
+      transferExpenseSubjects.value.find((item) => item.name.includes('转账'))
+      ?? transferExpenseSubjects.value[0]
+    const inSub =
+      transferIncomeSubjects.value.find((item) => item.name.includes('薪资'))
+      ?? transferIncomeSubjects.value[0]
+    transferForm.outSubjectId = outSub ? String(outSub.id) : ''
+    transferForm.inSubjectId = inSub ? String(inSub.id) : ''
+    await Promise.all([
+      handleTransferOutUserChange(),
+      handleTransferInUserChange(),
+      handleTransferOutSubjectChange(),
+      handleTransferInSubjectChange(),
+    ])
+  }
+}
+
+const openAmountKeyboard = () => {
+  if (isRelationLocked.value) return
+  amountKeyboardVisible.value = true
 }
 
 const resetSubjectAndName = () => {
@@ -809,6 +1190,7 @@ const resetSubjectAndName = () => {
 }
 
 const handleCategoryChange = (category: string) => {
+  if (isRelationLocked.value) return
   const changed = form.category !== category
   form.category = category
   if (category === 'income') {
@@ -982,7 +1364,79 @@ const validateForm = () => {
   return true
 }
 
+const validateTransferForm = () => {
+  const name = String(form.name || '').trim()
+  const remark = String(form.remark || '').trim()
+  const amount = Number(form.amount)
+  if (!transferForm.outUserId || !transferForm.inUserId) {
+    mobileToast.warning('请选择转出与转入账户')
+    return false
+  }
+  if (String(transferForm.outUserId) === String(transferForm.inUserId)) {
+    mobileToast.warning('转出账户与转入账户不能相同')
+    return false
+  }
+  if (!transferForm.outSubjectId || !transferForm.inSubjectId) {
+    mobileToast.warning('请选择转出与转入科目')
+    return false
+  }
+  if (!name) {
+    mobileToast.warning('请输入明细名称')
+    return false
+  }
+  if (name.length > MAX_DETAIL_NAME_LENGTH) {
+    mobileToast.warning(`明细名称最多 ${MAX_DETAIL_NAME_LENGTH} 个字`)
+    return false
+  }
+  if (!form.amount || Number.isNaN(amount) || amount <= 0) {
+    mobileToast.warning('请输入大于 0 的转账金额')
+    return false
+  }
+  if (amount > MAX_AMOUNT) {
+    mobileToast.warning(`金额不能超过 ${MAX_AMOUNT}`)
+    return false
+  }
+  if (!form.detailDate) {
+    mobileToast.warning('请选择转账日期')
+    return false
+  }
+  if (remark.length > MAX_DETAIL_REMARK_LENGTH) {
+    mobileToast.warning(`备注最多 ${MAX_DETAIL_REMARK_LENGTH} 个字`)
+    return false
+  }
+  return true
+}
+
 const handleSubmit = async () => {
+  if (!isUpdate.value && entryMode.value === 'transfer') {
+    if (!validateTransferForm()) return
+    submitting.value = true
+    try {
+      await quickCreateInternalTransfer({
+        outUserId: transferForm.outUserId,
+        outSubjectId: transferForm.outSubjectId,
+        outTagId: transferForm.outTagId || null,
+        outPaymentMethod: transferForm.outPaymentMethod || 'default',
+        outPaymentAccountId: transferForm.outPaymentAccountId || null,
+        inUserId: transferForm.inUserId,
+        inSubjectId: transferForm.inSubjectId,
+        inTagId: transferForm.inTagId || null,
+        inPaymentMethod: transferForm.inPaymentMethod || 'default',
+        inPaymentAccountId: transferForm.inPaymentAccountId || null,
+        amount: Number(form.amount),
+        detailDate: form.detailDate,
+        name: String(form.name || '').trim(),
+        remark: String(form.remark || '').trim() || undefined,
+      })
+      mobileToast.success('记转账成功，已自动关联双边流水')
+      popupVisible.value = false
+      emit('save-success')
+    } finally {
+      submitting.value = false
+    }
+    return
+  }
+
   if (!validateForm()) return
 
   const isExpense = form.category === 'expense'
@@ -1128,6 +1582,16 @@ watch(
   font-size: 0.44rem;
   font-weight: 700;
   line-height: 1.2;
+}
+
+.mobile-direct-create__lock-banner {
+  padding: 0.16rem 0.24rem;
+  border-radius: 0.2rem;
+  background: rgba(255, 236, 179, 0.9);
+  border: 0.02rem solid rgba(180, 123, 0, 0.28);
+  color: #8a5200;
+  font-size: 0.24rem;
+  line-height: 1.45;
 }
 
 .mobile-option-picker__header-btn {

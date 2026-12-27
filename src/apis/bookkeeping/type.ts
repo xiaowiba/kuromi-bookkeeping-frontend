@@ -137,6 +137,18 @@ export interface DetailResp {
   linkedDetailAmount?: number
   /** 关联明细日期 */
   linkedDetailDate?: string
+  /** 所属内部转账组标识 */
+  transferId?: string
+  /** 内部转账方向（OUT：转出方；IN：转入方） */
+  transferDirection?: InternalTransferDirection
+  /** 所属内部转账组总金额 */
+  transferTotalAmount?: number
+  /** 内部转账对端摘要文案 */
+  transferPeerSummary?: string
+  /** 当前统计口径下是否已被抵消剔除 */
+  excludedInScope?: boolean
+  /** 当前统计口径剔除原因编码 */
+  excludeReason?: ScopeExcludeReason
   remark: string
   hidden: number
   createUserString: string
@@ -186,6 +198,12 @@ export interface DetailQuery {
   candidateAmount?: number
   hidden?: number | string
   privacyMode?: boolean
+  /** 统计口径（LEDGER / ACTUAL / FAMILY_EXTERNAL） */
+  statisticsScope?: StatisticsScope
+  /** 家庭成员用户标识集合（仅 FAMILY_EXTERNAL 口径生效） */
+  familyMemberIds?: Array<string | number>
+  /** 列表是否隐藏当前口径已抵消剔除的流水 */
+  excludeFilteredOut?: boolean
   sort: Array<string>
 }
 
@@ -222,6 +240,18 @@ export interface DetailStatisticsResp {
   netIncome: number
   /** 总条数 */
   totalCount: number
+  /** 当前生效统计口径 */
+  scope?: StatisticsScope
+  /** 全家对外总收入 */
+  externalTotalIncome?: number
+  /** 全家对外总支出 */
+  externalTotalExpense?: number
+  /** 全家对外总结余 */
+  externalBalance?: number
+  /** 全家对外有效事项条数 */
+  externalRecordCount?: number
+  /** 关联抵消汇总信息 */
+  relationSummary?: ScopeRelationSummaryResp
 }
 
 /** 关注响应类型 */
@@ -308,6 +338,108 @@ export interface PrivacyConfigUpdateReq {
   expireMinutes: number
 }
 
+/** 记账统计口径 */
+export type StatisticsScope = 'LEDGER' | 'ACTUAL' | 'FAMILY_EXTERNAL'
+
+/** 内部转账资金方向 */
+export type InternalTransferDirection = 'OUT' | 'IN'
+
+/** 口径抵消剔除原因编码 */
+export type ScopeExcludeReason =
+  | 'INTERNAL_TRANSFER'
+  | 'REIMBURSED_ADVANCE'
+  | 'REIMBURSE_SETTLEMENT'
+  | 'REFUND_OFFSET'
+  | 'FULL_REFUNDED'
+
+/** 口径关联抵消汇总信息 */
+export interface ScopeRelationSummaryResp {
+  internalTransferOutAmount: number
+  internalTransferInAmount: number
+  eliminatedTransferAmount: number
+  eliminatedTransferGroupCount: number
+  eliminatedReimburseAmount: number
+  eliminatedReimburseCount: number
+}
+
+/** 内部转账候选查询参数 */
+export interface InternalTransferCandidateQuery {
+  sourceDetailId: string | number
+  targetUserId: string | number
+  startDate?: string
+  endDate?: string
+  subjectId?: string | number
+  tagId?: string | number
+  name?: string
+}
+
+/** 内部转账已有明细成组请求参数 */
+export interface InternalTransferLinkReq {
+  outDetailIds: Array<string | number>
+  inDetailIds: Array<string | number>
+  transferDate?: string
+  remark?: string
+}
+
+/** 内部转账补增对端并自动关联请求参数 */
+export interface InternalTransferCreatePeerReq {
+  sourceDetailId: string | number
+  peerDetail: Record<string, any>
+  remark?: string
+}
+
+/** 快捷“记转账”双边创建请求参数 */
+export interface InternalTransferQuickCreateReq {
+  outUserId: string | number
+  outSubjectId: string | number
+  outTagId?: string | number | null
+  outPaymentMethod: string
+  outPaymentAccountId?: string | number | null
+  inUserId: string | number
+  inSubjectId: string | number
+  inTagId?: string | number | null
+  inPaymentMethod: string
+  inPaymentAccountId?: string | number | null
+  amount: number
+  detailDate: string
+  name: string
+  remark?: string
+}
+
+/** 解除内部转账关联请求参数 */
+export interface InternalTransferUnlinkReq {
+  transferId?: string | number
+  detailId?: string | number
+}
+
+/** 内部转账组内单条明细响应 */
+export interface InternalTransferItemResp {
+  id: string
+  detailId: string
+  userId: string
+  userNickname: string
+  direction: InternalTransferDirection
+  amount: number
+  signedAmount: number
+  detailName: string
+  detailDate: string
+  subjectName: string
+  tagName?: string
+  paymentMethod: string
+  paymentAccountName?: string
+}
+
+/** 内部转账组详情响应 */
+export interface InternalTransferResp {
+  id: string
+  totalAmount: number
+  transferDate: string
+  status: number
+  remark?: string
+  createTime: string
+  items: InternalTransferItemResp[]
+}
+
 /** 报表时间预设 */
 export type ReportDatePreset =
   | 'currentMonth'
@@ -321,7 +453,7 @@ export type ReportDatePreset =
 export type BillType = 'monthly' | 'yearly'
 
 /** 报表用户范围 */
-export type ReportUserScope = 'current' | 'all' | 'specific'
+export type ReportUserScope = 'current' | 'all' | 'specific' | 'family'
 
 /** 日历报表视图模式 */
 export type ReportCalendarViewMode = 'month' | 'year'
@@ -342,6 +474,8 @@ export interface ReportQuery {
   userId?: string
   hidden?: number | string
   privacyMode?: boolean
+  statisticsScope?: StatisticsScope
+  familyMemberIds?: Array<string | number>
 }
 
 /** 账单查询条件 */
@@ -357,6 +491,8 @@ export interface BillQuery {
   userId?: string
   hidden?: number | string
   privacyMode?: boolean
+  statisticsScope?: StatisticsScope
+  familyMemberIds?: Array<string | number>
 }
 
 /** 月账单查询条件 */
@@ -381,6 +517,8 @@ export interface BillFilterForm {
   isAdvance: number | string
   userId: string
   hidden: number | string
+  statisticsScope?: StatisticsScope
+  familyMemberIds?: string[]
 }
 
 /** 账单汇总响应 */
@@ -393,6 +531,12 @@ export interface BillSummaryResp {
   totalExpense: number
   balance: number
   recordCount: number
+  scope?: StatisticsScope
+  externalTotalIncome?: number
+  externalTotalExpense?: number
+  externalBalance?: number
+  externalRecordCount?: number
+  relationSummary?: ScopeRelationSummaryResp
 }
 
 /** 月账单项 */
@@ -407,6 +551,10 @@ export interface BillMonthItemResp {
   expense: number
   balance: number
   recordCount: number
+  externalTotalIncome?: number
+  externalTotalExpense?: number
+  externalBalance?: number
+  externalRecordCount?: number
 }
 
 /** 月账单响应 */
@@ -435,6 +583,10 @@ export interface BillYearItemResp {
   expense: number
   balance: number
   recordCount: number
+  externalTotalIncome?: number
+  externalTotalExpense?: number
+  externalBalance?: number
+  externalRecordCount?: number
 }
 
 /** 年账单响应 */
@@ -466,6 +618,8 @@ export interface ReportFilterForm {
   userScope: ReportUserScope
   userId: string
   hidden: number | string
+  statisticsScope: StatisticsScope
+  familyMemberIds: string[]
 }
 
 /** 日历报表筛选表单 */
@@ -481,6 +635,8 @@ export interface ReportCalendarFilterForm {
   isReimburseOther: number | string
   isAdvance: number | string
   userId: string
+  statisticsScope: StatisticsScope
+  familyMemberIds: string[]
 }
 
 /** 报表总览 */
@@ -580,6 +736,9 @@ export interface ReportDashboardResp {
   userCompare: ReportUserCompareItemResp[]
   reimbursementRoleSummary: ReportReimbursementRoleSummaryResp
   insight: string[]
+  scope?: StatisticsScope
+  familyMemberIds?: string[]
+  relationSummary?: ScopeRelationSummaryResp
 }
 
 export interface ReportEarliestDateResp {
@@ -636,6 +795,10 @@ export interface ReportCalendarSummaryResp {
   totalIncome: number
   balance: number
   recordCount: number
+  externalTotalExpense?: number
+  externalTotalIncome?: number
+  externalBalance?: number
+  externalRecordCount?: number
 }
 
 /** 日历格子内的预览明细 */
@@ -687,6 +850,8 @@ export interface ReportCalendarResp {
   defaultSelectedDate?: string
   dayStats: ReportCalendarDayStatItemResp[]
   monthStats: ReportCalendarMonthStatItemResp[]
+  scope?: StatisticsScope
+  relationSummary?: ScopeRelationSummaryResp
 }
 
 /** 日历报表单日汇总 */
@@ -714,6 +879,19 @@ export interface ReportCalendarDayDetailItemResp {
   paymentAccountName?: string
   paymentAccountDeleted?: boolean
   // isNecessary: number
+  isAdvance?: number
+  isReimburseOther?: number
+  isReimbursed?: number
+  linkedDetailId?: string
+  linkedUserId?: string
+  linkedUserNickname?: string
+  linkedDetailName?: string
+  linkedDetailDate?: string
+  transferId?: string
+  transferDirection?: InternalTransferDirection
+  transferPeerSummary?: string
+  excludedInScope?: boolean
+  excludeReason?: ScopeExcludeReason
   userId: string
   userName: string
   amount: number
@@ -726,6 +904,7 @@ export interface ReportCalendarDayDetailResp {
   date: string
   summary: ReportCalendarDayDetailSummaryResp
   details: ReportCalendarDayDetailItemResp[]
+  scope?: StatisticsScope
 }
 
 /** 支付账号响应类型 */

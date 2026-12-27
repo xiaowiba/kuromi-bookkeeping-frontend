@@ -11,7 +11,7 @@
 import dayjs from 'dayjs'
 import isoWeek from 'dayjs/plugin/isoWeek'
 import quarterOfYear from 'dayjs/plugin/quarterOfYear'
-import type { DetailDatePreset, DetailTimeMode } from '@/apis/bookkeeping/type'
+import type { DetailDatePreset, DetailTimeMode, StatisticsScope } from '@/apis/bookkeeping/type'
 import type { LabelValueState } from '@/types/global'
 
 dayjs.extend(isoWeek)
@@ -20,6 +20,55 @@ dayjs.extend(quarterOfYear)
 export const DETAIL_DEFAULT_SORT = ['detailDate,desc', 'id,desc']
 export const DETAIL_DEFAULT_TIME_MODE: DetailTimeMode = 'preset'
 export const DETAIL_DEFAULT_DATE_PRESET: DetailDatePreset = 'currentMonth'
+
+/** 跨页面下钻至明细管理的合法来源标识常量 */
+export const DETAIL_ROUTE_SOURCE_REPORT_TAG_RANK = 'reportTagRank'
+export const DETAIL_ROUTE_SOURCE_REPORT_REIMBURSEMENT_ROLE = 'reportReimbursementRole'
+export const DETAIL_ROUTE_SOURCE_LINKED_DETAIL = 'linkedDetail'
+export const DETAIL_ROUTE_SOURCE_BILL = 'bill'
+export const DETAIL_ROUTE_SOURCE_REPORT = 'report'
+export const DETAIL_ROUTE_SOURCE_REPORT_CALENDAR = 'reportCalendar'
+
+export const DETAIL_ROUTE_ALLOWED_SOURCES = new Set<string>([
+  DETAIL_ROUTE_SOURCE_REPORT_TAG_RANK,
+  DETAIL_ROUTE_SOURCE_REPORT_REIMBURSEMENT_ROLE,
+  DETAIL_ROUTE_SOURCE_LINKED_DETAIL,
+  DETAIL_ROUTE_SOURCE_BILL,
+  DETAIL_ROUTE_SOURCE_REPORT,
+  DETAIL_ROUTE_SOURCE_REPORT_CALENDAR,
+])
+
+export const STATISTICS_SCOPE_OPTIONS: Array<{ label: string; value: StatisticsScope }> = [
+  { label: '账户实际负担', value: 'ACTUAL' },
+  { label: '全家对外收支', value: 'FAMILY_EXTERNAL' },
+  { label: '账户原始流水', value: 'LEDGER' },
+]
+
+/**
+ * 将家庭成员 ID 集合编码为路由查询参数字符串（逗号分隔）。
+ */
+export function serializeFamilyMemberIdsQuery(ids?: Array<string | number>): string | undefined {
+  if (!ids || !ids.length) return undefined
+  const cleaned = ids.map((id) => String(id).trim()).filter(Boolean)
+  return cleaned.length ? cleaned.join(',') : undefined
+}
+
+/**
+ * 从路由查询参数还原家庭成员 ID 字符串数组。
+ */
+export function parseFamilyMemberIdsQuery(raw: unknown): string[] {
+  if (!raw) return []
+  if (Array.isArray(raw)) {
+    return raw
+      .flatMap((item) => String(item ?? '').split(','))
+      .map((s) => s.trim())
+      .filter(Boolean)
+  }
+  return String(raw)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
 
 export const DETAIL_TIME_MODE_OPTIONS: LabelValueState[] = [
   { label: '快捷范围', value: 'preset' },

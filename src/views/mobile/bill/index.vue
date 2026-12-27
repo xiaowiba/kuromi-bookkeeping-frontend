@@ -2,6 +2,55 @@
   <div class="mobile-page mobile-bill-page">
     <div class="mobile-bill-page__fixed">
       <section class="mobile-panel mobile-bill-hero">
+        <!-- 动态用户与全家对外胶囊切换栏 -->
+        <div class="mobile-bill-hero__scope-bar">
+          <button
+            type="button"
+            class="mobile-bill-hero__scope-chip"
+            :class="{ 'is-active': activeScopeMode === 'self' }"
+            @click="handleSelectSelf"
+          >
+            我的
+          </button>
+          <button
+            type="button"
+            class="mobile-bill-hero__scope-chip"
+            :class="{ 'is-active': activeScopeMode === 'family' }"
+            @click="handleSelectFamilyExternal"
+          >
+            全家对外
+          </button>
+          <button
+            v-for="member in followUserOptions"
+            :key="String(member.value)"
+            type="button"
+            class="mobile-bill-hero__scope-chip"
+            :class="{
+              'is-active': activeScopeMode === 'member' && selectedUserId === String(member.value),
+            }"
+            @click="handleSelectMember(String(member.value))"
+          >
+            {{ member.label }}
+          </button>
+        </div>
+
+        <!-- 全家对外模式下动态家庭成员子集多选胶囊 -->
+        <div
+          v-if="activeScopeMode === 'family' && userOptions.length"
+          class="mobile-bill-hero__member-subbar"
+        >
+          <button
+            v-for="member in userOptions"
+            :key="`fam-${String(member.value)}`"
+            type="button"
+            class="mobile-bill-hero__member-pill"
+            :class="{ 'is-selected': selectedFamilyMemberIds.includes(String(member.value)) }"
+            @click="handleToggleFamilyMember(String(member.value))"
+          >
+            ✓ {{ member.label }}
+          </button>
+        </div>
+
         <div class="mobile-bill-hero__mode-row">
           <div class="mobile-bill-hero__tab-group">
             <button
@@ -15,9 +64,17 @@
               {{ item.label }}
             </button>
           </div>
-          <div class="mobile-bill-hero__income">
-            <span>总收入</span>
-            <strong>{{ formatAmount(currentSummary.totalIncome) }}</strong>
+          <div class="mobile-bill-hero__income is-stacked-income">
+            <div class="mobile-bill-hero__income-line">
+              <span>{{ activeScopeShortLabel }}收入</span>
+              <strong>{{ formatAmount(activeSummaryIncome) }}</strong>
+            </div>
+            <div
+              v-if="activeScopeMode === 'family' || toCents(activeSummaryIncome) !== toCents(currentSummary.totalIncome)"
+              class="mobile-bill-hero__income-subline"
+            >
+              <span>原始总收 {{ formatAmount(currentSummary.totalIncome) }}</span>
+            </div>
           </div>
         </div>
 
@@ -54,8 +111,8 @@
                 <strong>{{ formatAmount(currentSummary.totalExpense) }}</strong>
               </div>
               <div class="mobile-bill-overview__metric-row is-actual is-expense">
-                <span>实际</span>
-                <strong>{{ formatAmount(currentSummary.actualTotalExpense) }}</strong>
+                <span>{{ activeScopeShortLabel }}</span>
+                <strong>{{ formatAmount(activeSummaryExpense) }}</strong>
               </div>
             </div>
             <div class="mobile-bill-overview__metric-card">
@@ -68,20 +125,20 @@
               </div>
               <div
                 class="mobile-bill-overview__metric-row is-actual"
-                :class="resolveBalanceClass(currentSummary.actualBalance)"
+                :class="resolveBalanceClass(activeSummaryBalance)"
               >
-                <span>实际</span>
-                <strong>{{ formatBalance(currentSummary.actualBalance) }}</strong>
+                <span>{{ activeScopeShortLabel }}</span>
+                <strong>{{ formatBalance(activeSummaryBalance) }}</strong>
               </div>
             </div>
-            <!-- 条数保持单行展示，总条数和实际条数在同一个统计格内横向排列。 -->
+            <!-- 条数保持单行展示，总条数和实际/对外条数在同一个统计格内横向排列。 -->
             <div class="mobile-bill-overview__metric-card is-count">
               <div class="mobile-bill-overview__count-value">
                 <span>总条数</span>
                 <strong>{{ currentSummary.recordCount || 0 }} 笔</strong>
                 <i aria-hidden="true">/</i>
-                <span>实际</span>
-                <strong>{{ currentSummary.actualRecordCount || 0 }} 笔</strong>
+                <span>{{ activeScopeShortLabel }}</span>
+                <strong>{{ activeSummaryCount }} 笔</strong>
               </div>
             </div>
           </div>
@@ -118,14 +175,14 @@
                 </span>
               </article>
               <article class="mobile-bill-table__row is-actual">
-                <span class="mobile-bill-table__cell is-month">实际</span>
-                <span class="mobile-bill-table__cell is-income">{{ formatAmount(item.actualTotalIncome) }}</span>
-                <span class="mobile-bill-table__cell is-expense">{{ formatAmount(item.actualTotalExpense) }}</span>
+                <span class="mobile-bill-table__cell is-month">{{ activeScopeShortLabel }}</span>
+                <span class="mobile-bill-table__cell is-income">{{ formatAmount(resolveRowScopedIncome(item)) }}</span>
+                <span class="mobile-bill-table__cell is-expense">{{ formatAmount(resolveRowScopedExpense(item)) }}</span>
                 <span
                   class="mobile-bill-table__cell is-balance"
-                  :class="resolveBalanceClass(item.actualBalance)"
+                  :class="resolveBalanceClass(resolveRowScopedBalance(item))"
                 >
-                  {{ formatBalance(item.actualBalance) }}
+                  {{ formatBalance(resolveRowScopedBalance(item)) }}
                 </span>
               </article>
             </template>
@@ -148,18 +205,18 @@
             >
               <span class="mobile-bill-table__cell is-month is-stacked">
                 <span class="mobile-bill-table__cell-line">{{ item.year }}年</span>
-                <span class="mobile-bill-table__cell-line is-actual">实际</span>
+                <span class="mobile-bill-table__cell-line is-actual">{{ activeScopeShortLabel }}</span>
               </span>
               <span class="mobile-bill-table__cell is-income is-stacked">
                 <span class="mobile-bill-table__cell-line">{{ formatAmount(item.income) }}</span>
                 <span class="mobile-bill-table__cell-line is-actual is-income">
-                  {{ formatAmount(item.actualTotalIncome) }}
+                  {{ formatAmount(resolveRowScopedIncome(item)) }}
                 </span>
               </span>
               <span class="mobile-bill-table__cell is-expense is-stacked">
                 <span class="mobile-bill-table__cell-line">{{ formatAmount(item.expense) }}</span>
                 <span class="mobile-bill-table__cell-line is-actual is-expense">
-                  {{ formatAmount(item.actualTotalExpense) }}
+                  {{ formatAmount(resolveRowScopedExpense(item)) }}
                 </span>
               </span>
               <span
@@ -169,9 +226,9 @@
                 <span class="mobile-bill-table__cell-line">{{ formatBalance(item.balance) }}</span>
                 <span
                   class="mobile-bill-table__cell-line is-actual"
-                  :class="resolveBalanceClass(item.actualBalance)"
+                  :class="resolveBalanceClass(resolveRowScopedBalance(item))"
                 >
-                  {{ formatBalance(item.actualBalance) }}
+                  {{ formatBalance(resolveRowScopedBalance(item)) }}
                 </span>
               </span>
             </article>
@@ -223,7 +280,9 @@ import {
   getYearlyBill,
 } from '@/apis/bookkeeping/bill'
 import { useUserStore } from '@/stores'
+import { toCents } from '@/utils/amountDecimal'
 import { mobileToast } from '@/utils/mobile-toast'
+import { useDetailUserOptions } from '@/views/bookkeeping/shared/useDetailUserOptions'
 
 defineOptions({ name: 'MobileBill' })
 
@@ -238,18 +297,56 @@ const billTypeOptions: Array<{ label: string, value: T.BillType }> = [
 ]
 
 const userStore = useUserStore()
+const { userOptions, loadUserOptions } = useDetailUserOptions()
 const currentYear = String(new Date().getFullYear())
 const currentUserId = computed(() => String(userStore.userInfo.id ?? ''))
 
 const loading = ref(false)
 const activeBillType = ref<T.BillType>('monthly')
+const activeScopeMode = ref<'self' | 'family' | 'member'>('self')
+const selectedUserId = ref(currentUserId.value)
+const selectedFamilyMemberIds = ref<string[]>([])
 const selectedYear = ref(currentYear)
 const monthlyBill = ref<T.BillMonthlyResp>(createEmptyMonthlyBillResp(currentYear))
 const yearlyBill = ref<T.BillYearlyResp>(createEmptyYearlyBillResp())
 
+const followUserOptions = computed(() =>
+  userOptions.value.filter((item) => String(item.value) !== currentUserId.value),
+)
+
 const currentSummary = computed(() =>
   activeBillType.value === 'monthly' ? monthlyBill.value.summary : yearlyBill.value.summary,
 )
+
+const isFamilyExternal = computed(() => activeScopeMode.value === 'family')
+const activeScopeShortLabel = computed(() => (isFamilyExternal.value ? '对外' : '实际'))
+const activeSummaryIncome = computed(() =>
+  isFamilyExternal.value
+    ? currentSummary.value.externalTotalIncome ?? 0
+    : currentSummary.value.actualTotalIncome ?? 0,
+)
+const activeSummaryExpense = computed(() =>
+  isFamilyExternal.value
+    ? currentSummary.value.externalTotalExpense ?? 0
+    : currentSummary.value.actualTotalExpense ?? 0,
+)
+const activeSummaryBalance = computed(() =>
+  isFamilyExternal.value
+    ? currentSummary.value.externalBalance ?? 0
+    : currentSummary.value.actualBalance ?? 0,
+)
+const activeSummaryCount = computed(() =>
+  isFamilyExternal.value
+    ? currentSummary.value.externalRecordCount ?? 0
+    : currentSummary.value.actualRecordCount ?? 0,
+)
+
+const resolveRowScopedIncome = (item: T.BillMonthItemResp | T.BillYearItemResp) =>
+  isFamilyExternal.value ? item.externalTotalIncome ?? 0 : item.actualTotalIncome ?? 0
+const resolveRowScopedExpense = (item: T.BillMonthItemResp | T.BillYearItemResp) =>
+  isFamilyExternal.value ? item.externalTotalExpense ?? 0 : item.actualTotalExpense ?? 0
+const resolveRowScopedBalance = (item: T.BillMonthItemResp | T.BillYearItemResp) =>
+  isFamilyExternal.value ? item.externalBalance ?? 0 : item.actualBalance ?? 0
 
 const monthlyItems = computed(() => {
   if (monthlyBill.value.months.length) {
@@ -259,8 +356,17 @@ const monthlyItems = computed(() => {
 })
 
 function buildBaseQuery(): T.BillQuery {
+  if (activeScopeMode.value === 'family') {
+    return {
+      statisticsScope: 'FAMILY_EXTERNAL',
+      familyMemberIds: selectedFamilyMemberIds.value.length
+        ? [...selectedFamilyMemberIds.value]
+        : userOptions.value.map((item) => String(item.value)),
+    }
+  }
   return {
-    userId: currentUserId.value,
+    userId: activeScopeMode.value === 'self' ? currentUserId.value : selectedUserId.value,
+    statisticsScope: 'ACTUAL',
   }
 }
 
@@ -363,7 +469,44 @@ async function handleResetCurrentYear() {
   await loadMonthlyBill()
 }
 
+async function handleSelectSelf() {
+  if (activeScopeMode.value === 'self') return
+  activeScopeMode.value = 'self'
+  selectedUserId.value = currentUserId.value
+  await loadActiveBill()
+}
+
+async function handleSelectFamilyExternal() {
+  if (activeScopeMode.value === 'family') return
+  activeScopeMode.value = 'family'
+  if (!selectedFamilyMemberIds.value.length && userOptions.value.length) {
+    selectedFamilyMemberIds.value = userOptions.value.map((item) => String(item.value))
+  }
+  await loadActiveBill()
+}
+
+async function handleSelectMember(memberId: string) {
+  if (activeScopeMode.value === 'member' && selectedUserId.value === memberId) return
+  activeScopeMode.value = 'member'
+  selectedUserId.value = memberId
+  await loadActiveBill()
+}
+
+async function handleToggleFamilyMember(memberId: string) {
+  const exists = selectedFamilyMemberIds.value.includes(memberId)
+  if (exists && selectedFamilyMemberIds.value.length <= 1) {
+    mobileToast.warning('至少保留勾选一位家庭成员')
+    return
+  }
+  selectedFamilyMemberIds.value = exists
+    ? selectedFamilyMemberIds.value.filter((id) => id !== memberId)
+    : [...selectedFamilyMemberIds.value, memberId]
+  await loadActiveBill()
+}
+
 onMounted(async () => {
+  await loadUserOptions()
+  selectedFamilyMemberIds.value = userOptions.value.map((item) => String(item.value))
   await loadActiveBill()
 })
 </script>
@@ -402,6 +545,82 @@ onMounted(async () => {
 .mobile-bill-hero {
   padding: 14px 12px 12px;
   border-radius: 0 0 20px 20px;
+}
+
+.mobile-bill-hero__scope-bar,
+.mobile-bill-hero__member-subbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-bill-hero__scope-bar::-webkit-scrollbar,
+.mobile-bill-hero__member-subbar::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-bill-hero__scope-chip {
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid rgba(197, 138, 18, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #7a6542;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mobile-bill-hero__scope-chip.is-active {
+  background: linear-gradient(135deg, #f0c444 0%, #d9a92a 100%);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 3px 8px rgba(217, 169, 42, 0.3);
+}
+
+.mobile-bill-hero__member-pill {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border: 1px solid rgba(197, 138, 18, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.45);
+  color: #8b7350;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mobile-bill-hero__member-pill.is-selected {
+  background: rgba(255, 250, 232, 0.96);
+  border-color: rgba(217, 169, 42, 0.45);
+  color: #5c3d00;
+}
+
+.mobile-bill-hero__income.is-stacked-income {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 10px;
+}
+
+.mobile-bill-hero__income-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.mobile-bill-hero__income-subline {
+  text-align: right;
+  font-size: 9px;
+  color: rgba(122, 101, 66, 0.72);
+  line-height: 1.1;
 }
 
 .mobile-bill-hero__mode-row {

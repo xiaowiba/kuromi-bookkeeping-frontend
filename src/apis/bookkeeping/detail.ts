@@ -88,3 +88,18 @@ export function linkReimburse(data: { advanceDetailId: string; reimburseDetailId
 export function unlinkReimburse(data: { detailId: string }) {
   return http.post(`${BASE_URL}/unlink-reimburse`, data)
 }
+
+/** 建立 1:1 / M:1 / 1:N 净额报销组关联 */
+export function linkReimburseGroup(data: T.LinkReimburseGroupReq) {
+  return http.post<T.ReimburseGroupResp>(`${BASE_URL}/link-reimburse-group`, data)
+}
+
+/** 新增合并报销单并自动与多笔垫付成组关联 */
+export function createReimburseAndLinkGroup(data: T.CreateReimburseAndLinkGroupReq) {
+  return http.post<T.ReimburseGroupResp>(`${BASE_URL}/create-reimburse-and-link-group`, data)
+}
+
+/** 查询指定明细所属的有效报销组详情 */
+export function getReimburseGroupByDetailId(detailId: string | number) {
+  return http.get<T.ReimburseGroupResp>(`${BASE_URL}/reimburse-group/by-detail/${detailId}`)
+}

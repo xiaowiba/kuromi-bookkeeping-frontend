@@ -1,5 +1,12 @@
 <template>
-  <a-modal v-model:visible="visible" title="关联垫付" fullscreen :footer="false" unmount-on-close>
+  <a-modal
+    v-model:visible="visible"
+    title="关联垫付"
+    fullscreen
+    :footer="false"
+    :class="{ 'mobile-modal': isMobile() }"
+    unmount-on-close
+  >
     <div class="link-advance-modal-content">
       <!-- 左侧 -->
       <div class="left-panel">
@@ -29,7 +36,7 @@
             </div>
             <div class="info-item" title="金额">
               <span class="info-icon amount-icon">¥</span>
-              <span class="info-value amount-value">{{ Math.abs(sourceDetail?.amount || 0).toFixed(2) }}</span>
+              <span class="info-value amount-value">{{ targetNetText }}</span>
             </div>
             <div class="info-item" title="备注">
               <icon-message class="info-icon" />
@@ -215,15 +222,20 @@
           </a-space>
         </div>
 
-        <!-- 候选明细列表 -->
+        <!-- 候选明细列表（支持多选净额平账：多笔垫付 -> 1笔报销） -->
         <div class="candidate-list">
           <a-table :data="candidateList" :loading="loading" :pagination="false" row-key="id"
-            :row-selection="{ type: 'radio', selectedRowKeys: selectedKeys }" size="small"
+            :row-selection="{ type: 'checkbox', selectedRowKeys: selectedDetailIds, showCheckedAll: true }" size="small"
             @selection-change="onSelectionChange">
             <template #columns>
-              <a-table-column title="名称" data-index="name" :width="120" ellipsis />
-              <a-table-column title="金额" data-index="amount" :width="100" align="right">
-                <template #cell="{ record }">{{ Math.abs(record.amount) }}</template>
+              <a-table-column title="名称" data-index="name" :width="140" ellipsis tooltip />
+              <a-table-column title="有效净额" data-index="amount" :width="125" align="right">
+                <template #cell="{ record }">
+                  <span>{{ getEffectiveNetAbsText(record) }}</span>
+                  <div v-if="record.refundStatus === 'PARTIAL'" class="net-sub-hint">
+                    原 {{ formatAmount(record.amount, { abs: true }) }}
+                  </div>
+                </template>
               </a-table-column>
               <a-table-column title="日期" data-index="detailDate" :width="110" />
               <a-table-column title="科目" data-index="subjectName" :width="100" ellipsis />
@@ -231,10 +243,17 @@
           </a-table>
         </div>
 
-        <!-- 确认按钮 -->
+        <!-- 净额配平与确认按钮 -->
         <div class="action-bar">
+          <div class="balance-summary">
+            <span>报销单金额：<strong>¥{{ targetNetText }}</strong></span>
+            <span>已选垫付净额合计：<strong>¥{{ selectedNetText }}</strong></span>
+            <span v-if="selectedDetailIds.length > 0" :class="isBalanced ? 'balance-ok' : 'balance-diff'">
+              {{ isBalanced ? '已净额平账' : `差额：¥${formatCents(remainToBalanceCents)}` }}
+            </span>
+          </div>
           <a-space>
-            <a-button type="primary" :disabled="!selectedDetailId" @click="onConfirmLink">确认关联</a-button>
+            <a-button type="primary" :loading="submitting" :disabled="!canSubmitGroupLink" @click="onConfirmLink">确认关联</a-button>
             <a-button @click="visible = false">取消</a-button>
           </a-space>
         </div>
@@ -253,7 +272,7 @@
                 <DetailForm ref="inlineFormRef" @save-success="onAddSuccess" />
                 <div class="inline-action-bar">
                   <a-space>
-                    <a-button type="primary" @click="submitInlineForm">保存并刷新</a-button>
+                    <a-button type="primary" @click="submitInlineForm">保存并刷新候选</a-button>
                   </a-space>
                 </div>
               </div>
@@ -282,7 +301,11 @@
 import { Message, Modal } from '@arco-design/web-vue'
 import { computed, ref, reactive, watch, nextTick } from 'vue'
 import DetailForm from './DetailForm.vue'
-import { linkReimburse, listAdvanceCandidates } from '@/apis/bookkeeping/detail'
+import { linkReimburseGroup, listAdvanceCandidates } from '@/apis/bookkeeping/detail'
+import { centsToNumber, formatAmount, formatCents } from '@/utils/amountDecimal'
+import { isMobile } from '@/utils'
+import { useReimburseGroupLink } from './composables/useReimburseGroupLink'
+import { getEffectiveNetAbsText } from './utils/detailRelationHelper'
 import type { DetailResp } from '@/apis/bookkeeping/type'
 import { useDetailUserOptions } from '../shared/useDetailUserOptions'
 import { useBookkeepingCommonFilters } from '../shared/useBookkeepingCommonFilters'
@@ -313,29 +336,48 @@ const emit = defineEmits<{
 
 const visible = ref(false)
 const loading = ref(false)
+const submitting = ref(false)
 const selectedAdvanceUserId = ref('')
-const selectedDetailId = ref('')
-const selectedKeys = computed(() => selectedDetailId.value ? [selectedDetailId.value] : [])
+const selectedDetailIds = ref<string[]>([])
 const candidateList = ref<DetailResp[]>([])
 const inlineFormRef = ref<InstanceType<typeof DetailForm>>()
+
+const targetReimburseItems = computed<DetailResp[]>(() => (props.sourceDetail ? [props.sourceDetail] : []))
+const selectedCandidateItems = computed<DetailResp[]>(() => {
+  const idSet = new Set(selectedDetailIds.value.map(String))
+  return candidateList.value.filter((item) => idSet.has(String(item.id)))
+})
+
+const {
+  remainToBalanceCents,
+  isBalanced,
+  canSubmitGroupLink,
+  targetNetAmountNumber,
+  targetNetText,
+  selectedNetText,
+} = useReimburseGroupLink(targetReimburseItems, selectedCandidateItems)
 
 const submitInlineForm = async () => {
   await inlineFormRef.value?.save()
 }
 
-// 当选择的用户变化时，重新初始化右侧的新增表单
+// 当选择的用户变化时，重新初始化右侧的新增表单（按待配平差额预填并允许修改金额，支持分多笔补录）
 watch(() => selectedAdvanceUserId.value, (newId) => {
   if (newId && visible.value) {
+    const suggestedAmount = remainToBalanceCents.value > 0n
+      ? centsToNumber(remainToBalanceCents.value)
+      : targetNetAmountNumber.value
     setTimeout(() => {
       inlineFormRef.value?.onAddForUser({
         userId: newId,
         category: 'expense',
         isAdvance: 1,
         isReimburseOther: 0,
-        amount: Math.abs(Number(props.sourceDetail?.amount ?? 0)),
-        amountDisabled: true,
+        amount: suggestedAmount,
+        amountDisabled: false,
         categoryDisabled: true,
         isAdvanceDisabled: true,
+        hiddenDisabled: true,
       })
     }, 0)
   }
@@ -349,12 +391,7 @@ const filteredUserOptions = computed(() => {
   return userOptions.value.filter((item: any) => String(item.value) !== String(props.sourceDetail.userId))
 })
 
-// 反向关联垫付时，同样先按当前报销明细金额做精确匹配，
-// 避免候选列表把同时间段下的全部支出都摊开给用户逐条翻找。
-const exactCandidateAmount = computed(() => {
-  const amount = Math.abs(Number(props.sourceDetail?.amount ?? 0))
-  return Number.isFinite(amount) && amount !== 0 ? amount : undefined
-})
+// 多选净额报销支持 M:1 合并报销与部分退款后的净额匹配，不再用报销单金额做硬过滤。
 
 // 创建弹窗过滤表单默认状态
 const createDefaultFilterForm = () => {
@@ -403,13 +440,11 @@ const activeDateRangeText = computed(() => {
  * 这里统一兜底清理，避免用户确认时关联到当前界面不可见的历史选中明细。
  */
 function syncSelectedCandidate() {
-  if (!selectedDetailId.value) {
+  if (!selectedDetailIds.value.length) {
     return
   }
-  const exists = candidateList.value.some(item => String(item.id) === String(selectedDetailId.value))
-  if (!exists) {
-    selectedDetailId.value = ''
-  }
+  const existingSet = new Set(candidateList.value.map((item) => String(item.id)))
+  selectedDetailIds.value = selectedDetailIds.value.filter((id) => existingSet.has(String(id)))
 }
 
 // 通用筛选项挂载
@@ -637,7 +672,7 @@ const handleRangePickerChange = (value?: string[]) => {
 
 /** 用户切换时重新加载候选列表 */
 function onAdvanceUserChange() {
-  selectedDetailId.value = ''
+  selectedDetailIds.value = []
   loadCandidates()
 }
 
@@ -645,7 +680,7 @@ function onAdvanceUserChange() {
 async function loadCandidates() {
   if (!selectedAdvanceUserId.value) {
     candidateList.value = []
-    selectedDetailId.value = ''
+    selectedDetailIds.value = []
     return
   }
   loading.value = true
@@ -659,14 +694,8 @@ async function loadCandidates() {
       paymentMethod: filterForm.paymentMethod || undefined,
       paymentAccountId: filterForm.paymentAccountId || undefined,
       remark: filterForm.remark || undefined,
-      sort: ['detailDate,desc'],
+      sort: ['detailDate,desc', 'id,desc'],
     }
-    if (exactCandidateAmount.value != null) {
-      params.candidateAmount = exactCandidateAmount.value
-    }
-    // if (filterForm.isNecessary !== '') {
-      // params.isNecessary = Number(filterForm.isNecessary)
-    // }
     if (filterForm.startDate && filterForm.endDate) {
       params.startDate = filterForm.startDate
       params.endDate = filterForm.endDate
@@ -679,27 +708,32 @@ async function loadCandidates() {
   }
 }
 
-/** 单选变化 */
-function onSelectionChange(keys: string[]) {
-  selectedDetailId.value = keys[0] || ''
+/** 多选变化 */
+function onSelectionChange(keys: (string | number)[]) {
+  selectedDetailIds.value = keys.map(String)
 }
 
 /** 确认关联 */
 async function onConfirmLink() {
-  if (!selectedDetailId.value) {
+  if (!selectedDetailIds.value.length) {
     Message.warning('请先选择要关联的垫付明细')
     return
   }
+  if (!canSubmitGroupLink.value) {
+    Message.warning('所选垫付明细有效净额合计须与报销单金额相等')
+    return
+  }
+  submitting.value = true
   try {
-    await linkReimburse({
-      advanceDetailId: selectedDetailId.value,
-      reimburseDetailId: String(props.sourceDetail.id),
+    await linkReimburseGroup({
+      advanceDetailIds: selectedDetailIds.value,
+      reimburseDetailIds: [String(props.sourceDetail.id)],
     })
     Message.success('关联成功')
     emit('link-success')
     visible.value = false
-  } catch (e) {
-    // 错误由 http 拦截器处理
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -712,7 +746,7 @@ function onAddSuccess() {
 function onResetSearch() {
   Object.assign(filterForm, createDefaultFilterForm())
   Object.assign(timePickerState, createDefaultDetailTimePickerState())
-  selectedDetailId.value = ''
+  selectedDetailIds.value = []
   loadCandidates()
 }
 
@@ -720,7 +754,7 @@ function onResetSearch() {
 function open() {
   visible.value = true
   selectedAdvanceUserId.value = ''
-  selectedDetailId.value = ''
+  selectedDetailIds.value = []
   Object.assign(filterForm, createDefaultFilterForm())
   Object.assign(timePickerState, createDefaultDetailTimePickerState())
   candidateList.value = []
@@ -897,7 +931,84 @@ defineExpose({ open })
   padding-top: 12px;
   border-top: 1px solid var(--color-border-2);
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.balance-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--color-text-2);
+}
+
+.balance-ok {
+  color: rgb(var(--success-6));
+  font-weight: 600;
+}
+
+.balance-diff {
+  color: rgb(var(--danger-6));
+  font-weight: 600;
+}
+
+.net-sub-hint {
+  font-size: 11px;
+  color: var(--color-text-3);
+}
+
+@media (max-width: 768px) {
+  .link-advance-modal-content {
+    flex-direction: column;
+  }
+
+  .right-panel {
+    border-left: none;
+    border-top: 1px solid var(--color-border-2);
+    padding-left: 0;
+    padding-top: 16px;
+  }
+
+  .source-detail-banner {
+    flex-wrap: wrap;
+    gap: 8px;
+
+    .banner-content-inline {
+      flex-wrap: wrap;
+      gap: 10px 16px;
+    }
+  }
+}
+
+.mobile-modal {
+  :deep(.arco-modal-body) {
+    padding: 8px 12px;
+  }
+
+  :deep(.arco-form) {
+    .arco-form-item {
+      margin-bottom: 12px;
+    }
+
+    .arco-form-item-label-col {
+      font-size: 17px;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+
+    .arco-input,
+    .arco-textarea,
+    .arco-input-number,
+    .arco-picker,
+    .arco-select-view {
+      font-size: 18px;
+      padding: 8px 12px;
+    }
+  }
 }
 
 .subject-query-radio-scroll {

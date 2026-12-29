@@ -9,7 +9,9 @@
       {{
         transferId
           ? '该明细已建立内部转账关联，金额、收支分类、所属用户、隐藏状态与报销角色已锁定；如需变更请先解除转账关联。'
-          : '该明细已建立报销关联，金额、收支分类、所属用户、隐藏状态与报销角色已锁定；如需变更请先解除报销关联。'
+          : hasRefundLock
+            ? '该明细已建立退款冲销关联，金额、收支分类、所属用户与隐藏状态已锁定；如需变更请先解除退款关联。'
+            : '该明细已建立报销关联，金额、收支分类、所属用户、隐藏状态与报销角色已锁定；如需变更请先解除报销关联。'
       }}
     </a-alert>
     <GiForm ref="formRef" v-model="form" :columns="columns" :layout="formLayout" :size="formSize" />
@@ -67,6 +69,8 @@ const isUpdate = computed(() => !!dataId.value)
 const formRef = ref<InstanceType<typeof GiForm>>()
 const linkedDetailId = ref('')
 const transferId = ref('')
+const refundStatus = ref('NONE')
+const hasRefundLock = computed(() => refundStatus.value === 'PARTIAL' || refundStatus.value === 'FULL')
 const userIdDisabled = ref(false)
 const amountDisabled = ref(false)
 const categoryDisabled = ref(false)
@@ -125,8 +129,10 @@ const isReimburseOtherOptions = computed<LabelValueState[]>(() => {
   }))
 })
 const isAdvanceOptions = isReimburseOtherOptions
-// 已建立报销关联或内部转账关联的明细统一锁定核心关联属性，须先显式解绑后方可变更。
-const hasRelationLock = computed(() => isUpdate.value && (!!linkedDetailId.value || !!transferId.value))
+// 已建立报销关联、内部转账关联或退款冲销关联的明细统一锁定核心关联属性，须先显式解绑后方可变更。
+const hasRelationLock = computed(
+  () => isUpdate.value && (!!linkedDetailId.value || !!transferId.value || hasRefundLock.value),
+)
 
 const [form, resetForm] = useResetReactive({
   detailDate: new Date().toISOString().slice(0, 10),
@@ -431,6 +437,7 @@ const reset = () => {
   resetForm()
   linkedDetailId.value = ''
   transferId.value = ''
+  refundStatus.value = 'NONE'
   userIdDisabled.value = false
   amountDisabled.value = false
   categoryDisabled.value = false
@@ -583,6 +590,7 @@ const onUpdate = async (id: string) => {
   const { data } = await getDetail(id)
   linkedDetailId.value = String(data.linkedDetailId ?? '')
   transferId.value = String(data.transferId ?? '')
+  refundStatus.value = String(data.refundStatus ?? 'NONE')
   await loadPaymentAccountOptions(data.userId)
   if (data.amount != null) {
     data.amount = Math.abs(data.amount) as any

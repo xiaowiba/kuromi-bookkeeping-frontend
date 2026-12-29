@@ -50,7 +50,9 @@
             {{
               form.transferId
                 ? '该明细已关联内部转账，分类、金额、用户、隐藏状态与报销角色已锁定；如需修改请先解除关联。'
-                : '该明细已建立报销关联，分类、金额、用户、隐藏状态与报销角色已锁定；如需修改请先解除关联。'
+                : hasRefundLock
+                  ? '该明细已建立退款冲销关联，分类、金额、用户与隐藏状态已锁定；如需修改请先解除退款关联。'
+                  : '该明细已建立报销关联，分类、金额、用户、隐藏状态与报销角色已锁定；如需修改请先解除关联。'
             }}
           </div>
 
@@ -856,6 +858,7 @@ const createDefaultForm = () => ({
   isReimburseOther: 0,
   linkedDetailId: '',
   transferId: '',
+  refundStatus: 'NONE',
   remark: '',
   hidden: 0,
 })
@@ -893,8 +896,11 @@ const transferInUserOptions = computed(() =>
 
 // const necessaryFieldLabel = computed(() => (form.category === 'income' ? '是否必要收入' : '是否必要支出'))
 const isExpenseCategory = computed(() => form.category === 'expense')
+const hasRefundLock = computed(
+  () => form.refundStatus === 'PARTIAL' || form.refundStatus === 'FULL',
+)
 const isRelationLocked = computed(
-  () => isUpdate.value && (!!form.linkedDetailId || !!form.transferId),
+  () => isUpdate.value && (!!form.linkedDetailId || !!form.transferId || hasRefundLock.value),
 )
 const isAdvanceFieldLocked = computed(
   () =>
@@ -1056,6 +1062,7 @@ const fillFormByDetail = async (id: string) => {
     isReimburseOther: Number(data.isReimburseOther ?? 0) === 1 ? 1 : 0,
     linkedDetailId: data.linkedDetailId ? String(data.linkedDetailId) : '',
     transferId: data.transferId ? String(data.transferId) : '',
+    refundStatus: data.refundStatus ? String(data.refundStatus) : 'NONE',
     remark: data.remark || '',
     hidden: data.hidden ?? 0,
   })

@@ -398,7 +398,10 @@
                   class="report-calendar-detail__item-amount"
                   :class="item.category === 'income' ? 'income' : 'expense'"
                 >
-                  {{ formatReportSignedAmount(item.amount, item.category, { currency: true }) }}
+                  <div>{{ formatReportSignedAmount(item.amount, item.category, { currency: true }) }}</div>
+                  <div v-if="item.category === 'expense' && item.refundStatus === 'PARTIAL'" class="report-calendar-detail__net-hint">
+                    退后净 -{{ formatAmount(absCents(item.effectiveNetAmount ?? item.amount)) }}
+                  </div>
                 </div>
               </div>
             </div>
@@ -454,6 +457,7 @@ import {
   formatReportWeekday,
   resolveReportPaymentMethodLabel,
 } from '@/views/bookkeeping/report/shared/reportFormat'
+import { absCents, formatAmount } from '@/utils/amountDecimal'
 import { formatPaymentAccountName } from '@/utils/paymentAccountDisplay'
 import { getReportCalendar, getReportCalendarDayDetail } from '@/apis/bookkeeping/report-calendar'
 import type * as T from '@/apis/bookkeeping/type'
@@ -854,13 +858,26 @@ const buildDayDetailReimburseTags = (item: T.ReportCalendarDayDetailItemResp): D
   if (hasLinkedDetail) {
     tags.push({
       key: 'linked-status',
-      label: item.linkedUserNickname ? `已关联·${item.linkedUserNickname}` : '已关联',
+      label: item.reimbursePeerSummary || (item.linkedUserNickname ? `已关联·${item.linkedUserNickname}` : '已关联'),
       color: 'green',
     })
-  } else if (isAdvance) {
+  } else if (isAdvance && item.refundStatus !== 'FULL') {
     tags.push({ key: 'advance-status', label: '待报销', color: 'gold' })
   } else if (isReimburseOther) {
     tags.push({ key: 'reimburse-status', label: '待关联', color: 'gray' })
+  }
+  if (item.refundStatus === 'PARTIAL') {
+    tags.push({
+      key: 'refund-partial',
+      label: `部分退款 +${formatAmount(item.refundedAmount ?? 0, { abs: true })}`,
+      color: 'orangered',
+    })
+  } else if (item.refundStatus === 'FULL') {
+    tags.push({
+      key: 'refund-full',
+      label: item.category === 'income' ? '退款冲销' : '已全额退款',
+      color: 'cyan',
+    })
   }
   if (item.transferId) {
     tags.push({
@@ -1906,5 +1923,12 @@ onMounted(async () => {
 
 .report-calendar-detail__item.is-scope-excluded {
   opacity: 0.62;
+}
+
+.report-calendar-detail__net-hint {
+  font-size: 11px;
+  color: rgb(var(--orangered-6));
+  font-weight: 500;
+  margin-top: 2px;
 }
 </style>

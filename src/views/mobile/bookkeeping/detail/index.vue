@@ -410,6 +410,9 @@
                 >
                   {{ formatListAmount(item.amount) }}
                 </strong>
+                <span v-if="formatNetAmountHint(item)" class="mobile-detail-row__net-hint">
+                  {{ formatNetAmountHint(item) }}
+                </span>
               </div>
             </article>
           </div>
@@ -608,6 +611,13 @@
               <span>内部转账</span>
               <strong>{{ activeDetail.transferPeerSummary || '已建立内部转账关联' }}</strong>
             </div>
+            <div
+              v-if="hasActiveRefundRelation(activeDetail)"
+              class="mobile-bottom-sheet__detail-row"
+            >
+              <span>退款冲销</span>
+              <strong>{{ activeDetail.refundPeerSummary || resolveRefundTagMeta(activeDetail)?.label }}</strong>
+            </div>
             <div class="mobile-bottom-sheet__detail-row">
               <span>备注</span>
               <strong>{{ activeDetail.remark || '无' }}</strong>
@@ -619,6 +629,56 @@
           </p>
 
           <div class="mobile-bottom-sheet__stack">
+            <t-button
+              v-if="canLinkReimburseActiveDetail"
+              block
+              size="large"
+              variant="outline"
+              class="mobile-bottom-sheet__action"
+              @click="handleOpenLinkReimburse"
+            >
+              关联报销
+            </t-button>
+            <t-button
+              v-if="canLinkAdvanceActiveDetail"
+              block
+              size="large"
+              variant="outline"
+              class="mobile-bottom-sheet__action"
+              @click="handleOpenLinkAdvance"
+            >
+              关联垫付
+            </t-button>
+            <t-button
+              v-if="canLinkRefundActiveDetail"
+              block
+              size="large"
+              variant="outline"
+              class="mobile-bottom-sheet__action"
+              @click="handleOpenLinkRefund"
+            >
+              关联退款
+            </t-button>
+            <t-button
+              v-if="hasActiveRefundRelation(activeDetail)"
+              block
+              size="large"
+              variant="outline"
+              class="mobile-bottom-sheet__action"
+              @click="handleOpenViewRefund"
+            >
+              查看退款
+            </t-button>
+            <t-button
+              v-if="activeDetail?.linkedDetailId"
+              block
+              size="large"
+              variant="outline"
+              class="mobile-bottom-sheet__action"
+              @click="handleOpenViewReimburseGroup"
+            >
+              查看报销组
+            </t-button>
             <t-button
               v-if="canLinkTransferActiveDetail"
               block
@@ -683,6 +743,27 @@
       :source-detail="transferTargetDetail"
       @link-success="loadData"
     />
+    <RefundLinkModal
+      ref="refundLinkModalRef"
+      :source-detail="transferTargetDetail"
+      @link-success="loadData"
+    />
+    <ReimburseGroupViewModal
+      ref="reimburseGroupViewModalRef"
+      @unlink-success="loadData"
+    />
+    <ReimburseModal
+      v-if="transferTargetDetail"
+      ref="reimburseModalRef"
+      :source-detail="transferTargetDetail"
+      @link-success="loadData"
+    />
+    <LinkAdvanceModal
+      v-if="transferTargetDetail"
+      ref="linkAdvanceModalRef"
+      :source-detail="transferTargetDetail"
+      @link-success="loadData"
+    />
   </div>
 </template>
 
@@ -742,6 +823,16 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { useRouter } from 'vue-router'
 import BookkeepingSubjectIcon from '@/components/BookkeepingSubjectIcon/index.vue'
 import InternalTransferModal from '@/views/bookkeeping/detail/InternalTransferModal.vue'
+import LinkAdvanceModal from '@/views/bookkeeping/detail/LinkAdvanceModal.vue'
+import RefundLinkModal from '@/views/bookkeeping/detail/RefundLinkModal.vue'
+import ReimburseGroupViewModal from '@/views/bookkeeping/detail/ReimburseGroupViewModal.vue'
+import ReimburseModal from '@/views/bookkeeping/detail/ReimburseModal.vue'
+import {
+  canLinkRefundForDetail,
+  formatNetAmountHint,
+  hasActiveRefundRelation,
+  resolveRefundTagMeta,
+} from '@/views/bookkeeping/detail/utils/detailRelationHelper'
 import MobilePageSkeleton from '@/views/mobile/components/MobilePageSkeleton.vue'
 import { type DetailResp, deleteDetail, getDetailStatistics, listMobileDetail } from '@/apis/bookkeeping/detail'
 import { unlinkInternalTransfer } from '@/apis/bookkeeping/internal-transfer'
@@ -819,6 +910,10 @@ const actionPopupVisible = ref(false)
 const activeDetail = ref<DetailResp | null>(null)
 const transferTargetDetail = ref<DetailResp | null>(null)
 const internalTransferModalRef = ref<InstanceType<typeof InternalTransferModal>>()
+const refundLinkModalRef = ref<InstanceType<typeof RefundLinkModal>>()
+const reimburseGroupViewModalRef = ref<InstanceType<typeof ReimburseGroupViewModal>>()
+const reimburseModalRef = ref<InstanceType<typeof ReimburseModal>>()
+const linkAdvanceModalRef = ref<InstanceType<typeof LinkAdvanceModal>>()
 const BACK_TOP_VISIBILITY_HEIGHT = 360
 
 const getPageScrollTop = () => {
@@ -876,6 +971,8 @@ const currentMonthText = computed(() => dayjs(`${query.month}-01`).format('YYYY�
 const canUpdateDetail = computed(() => has.hasPermOr(['bookkeeping:detail:update']))
 const canDeleteDetail = computed(() => has.hasPermOr(['bookkeeping:detail:delete']))
 const canTransferDetail = computed(() => has.hasPermOr(['bookkeeping:detail:transfer']))
+const canRefundDetail = computed(() => has.hasPermOr(['bookkeeping:detail:refund']))
+const canReimburseDetail = computed(() => has.hasPermOr(['bookkeeping:detail:reimburse']))
 const canEditActiveDetail = computed(() => {
   if (!activeDetail.value) return false
   return canUpdateDetail.value && String(activeDetail.value.userId) === currentUserId.value
@@ -890,10 +987,38 @@ const canLinkTransferActiveDetail = computed(() => {
   return (
     !cur.transferId
     && !cur.linkedDetailId
+    && !hasActiveRefundRelation(cur)
     && Number(cur.isAdvance) !== 1
     && Number(cur.isReimburseOther) !== 1
     && Number(cur.hidden) !== 1
   )
+})
+const canLinkReimburseActiveDetail = computed(() => {
+  const cur = activeDetail.value
+  if (!cur || !canReimburseDetail.value) return false
+  return (
+    !cur.linkedDetailId
+    && !cur.transferId
+    && Number(cur.isAdvance) === 1
+    && cur.refundStatus !== 'FULL'
+    && Number(cur.hidden) !== 1
+  )
+})
+const canLinkAdvanceActiveDetail = computed(() => {
+  const cur = activeDetail.value
+  if (!cur || !canReimburseDetail.value) return false
+  return (
+    !cur.linkedDetailId
+    && !cur.transferId
+    && !hasActiveRefundRelation(cur)
+    && Number(cur.isReimburseOther) === 1
+    && Number(cur.hidden) !== 1
+  )
+})
+const canLinkRefundActiveDetail = computed(() => {
+  const cur = activeDetail.value
+  if (!cur || !canRefundDetail.value) return false
+  return canLinkRefundForDetail(cur)
 })
 const canUnlinkTransferActiveDetail = computed(
   () => !!activeDetail.value?.transferId && canTransferDetail.value,
@@ -904,6 +1029,11 @@ const canOperateActiveDetail = computed(
     || canDeleteActiveDetail.value
     || canLinkTransferActiveDetail.value
     || canUnlinkTransferActiveDetail.value
+    || canLinkReimburseActiveDetail.value
+    || canLinkAdvanceActiveDetail.value
+    || canLinkRefundActiveDetail.value
+    || hasActiveRefundRelation(activeDetail.value)
+    || !!activeDetail.value?.linkedDetailId
     || !!activeDetail.value?.transferId,
 )
 const actionSheetEyebrow = computed(() => (canOperateActiveDetail.value ? '明细操作' : '明细详情'))
@@ -950,7 +1080,12 @@ const groupedDetails = computed<DetailGroup[]>(() => {
     }
 
     if (!item.excludedInScope) {
-      const signedCents = toCents(item.amount)
+      const effectiveVal = query.statisticsScope !== 'LEDGER'
+        && item.effectiveNetAmount !== undefined
+        && item.effectiveNetAmount !== null
+        ? item.effectiveNetAmount
+        : item.amount
+      const signedCents = toCents(effectiveVal)
       if (signedCents < 0n) {
         group.expenseCents += absCents(signedCents)
       } else if (signedCents > 0n) {
@@ -1123,6 +1258,50 @@ const handleEditActiveDetail = () => {
   mittBus.emit('mobile-detail-edit-open', current.id)
 }
 
+const handleOpenLinkReimburse = async () => {
+  const current = activeDetail.value
+  if (!current || !canLinkReimburseActiveDetail.value) return
+  transferTargetDetail.value = current
+  closeActionPopup()
+  await nextTick()
+  reimburseModalRef.value?.open()
+}
+
+const handleOpenLinkAdvance = async () => {
+  const current = activeDetail.value
+  if (!current || !canLinkAdvanceActiveDetail.value) return
+  transferTargetDetail.value = current
+  closeActionPopup()
+  await nextTick()
+  linkAdvanceModalRef.value?.open()
+}
+
+const handleOpenLinkRefund = async () => {
+  const current = activeDetail.value
+  if (!current || !canLinkRefundActiveDetail.value) return
+  transferTargetDetail.value = current
+  closeActionPopup()
+  await nextTick()
+  refundLinkModalRef.value?.open(current)
+}
+
+const handleOpenViewRefund = async () => {
+  const current = activeDetail.value
+  if (!current || !hasActiveRefundRelation(current)) return
+  transferTargetDetail.value = current
+  closeActionPopup()
+  await nextTick()
+  refundLinkModalRef.value?.openView(current)
+}
+
+const handleOpenViewReimburseGroup = async () => {
+  const current = activeDetail.value
+  if (!current?.linkedDetailId) return
+  closeActionPopup()
+  await nextTick()
+  reimburseGroupViewModalRef.value?.open(current)
+}
+
 const handleOpenLinkTransfer = async () => {
   const current = activeDetail.value
   if (!current || !canLinkTransferActiveDetail.value) return
@@ -1258,16 +1437,24 @@ const buildReimburseTags = (detail?: DetailResp | null): MobileReimburseTag[] =>
 
   if (isAdvance) {
     tags.push({ key: 'advance-role', label: '垫付', theme: 'warning' })
-    tags.push({
-      key: 'advance-status',
-      label: hasLinkedDetail ? '已报销' : '待报销',
-      theme: hasLinkedDetail ? 'success' : 'warning',
-    })
+    if (hasLinkedDetail) {
+      tags.push({
+        key: 'advance-status',
+        label: detail.reimbursePeerSummary || '已报销',
+        theme: 'success',
+      })
+    } else if (detail.refundStatus !== 'FULL') {
+      tags.push({
+        key: 'advance-status',
+        label: '待报销',
+        theme: 'warning',
+      })
+    }
   } else if (isReimburseOther) {
     tags.push({ key: 'reimburse-role', label: '报销他人', theme: 'primary' })
     tags.push({
       key: 'reimburse-status',
-      label: hasLinkedDetail ? '已关联' : '待关联',
+      label: hasLinkedDetail ? (detail.reimbursePeerSummary || '已关联') : '待关联',
       theme: hasLinkedDetail ? 'success' : 'default',
     })
   } else if (detail.transferId) {
@@ -1277,6 +1464,14 @@ const buildReimburseTags = (detail?: DetailResp | null): MobileReimburseTag[] =>
         detail.transferPeerSummary
         || (detail.transferDirection === 'OUT' ? '内部转出' : '内部转入'),
       theme: 'primary',
+    })
+  }
+  const refundMeta = resolveRefundTagMeta(detail)
+  if (refundMeta) {
+    tags.push({
+      key: 'refund-status',
+      label: refundMeta.label,
+      theme: detail.refundStatus === 'PARTIAL' ? 'danger' : 'primary',
     })
   }
   if (detail.excludedInScope) {
@@ -2055,11 +2250,21 @@ strong.summary-placeholder,
 
 .mobile-detail-row__aside {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
   flex-shrink: 0;
   margin-left: auto;
   text-align: right;
+}
+
+.mobile-detail-row__net-hint {
+  font-size: 11px;
+  line-height: 1.2;
+  color: #d95a1b;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .mobile-detail-row__amount {

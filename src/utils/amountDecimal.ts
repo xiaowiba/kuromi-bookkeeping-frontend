@@ -212,3 +212,72 @@ export function compareAbsAmounts(left: AmountInput, right: AmountInput): -1 | 0
 export function isAbsAmountEqual(left: AmountInput, right: AmountInput): boolean {
   return absCents(left) === absCents(right)
 }
+
+export interface RefundLifoCandidate {
+  id: string
+  detailDate?: string
+  refundableAmount: AmountInput
+}
+
+export interface RefundLifoResult {
+  /** 明细 ID -> 分摊冲销金额（单位：元，两位小数数值） */
+  allocationMap: Record<string, number>
+  /** 已分配合计（整数分） */
+  allocatedCents: bigint
+  /** 尚未分配余量（整数分，>0 表示消费总额不足覆盖退款；=0 表示已完全分摊） */
+  remainCents: bigint
+}
+
+/**
+ * 基于整数分按时间倒序（后进先出 LIFO）无副作用地自动预填 M:1 退款分摊冲销金额。
+ *
+ * 说明：
+ * 1. 先按 detailDate 倒序、再按 id 倒序（字符串补零安全比对）依次扣减目标退款总额；
+ * 2. 每次调用均生成全新的 allocationMap，保证取消勾选或改选时零残留状态。
+ *
+ * @param targetRefundAmount 目标退款总金额（单位：元）
+ * @param candidates 已勾选的原消费支出候选列表
+ * @returns 倒序预填的分摊映射与余量统计
+ * @author Wangsongsong
+ * @date 2026-12-29
+ */
+export function allocateRefundLifoCents(
+  targetRefundAmount: AmountInput,
+  candidates: RefundLifoCandidate[],
+): RefundLifoResult {
+  let remain = absCents(targetRefundAmount)
+  let allocated = 0n
+  const allocationMap: Record<string, number> = {}
+
+  const sorted = [...candidates].sort((a, b) => {
+    const dateA = a.detailDate || ''
+    const dateB = b.detailDate || ''
+    if (dateA !== dateB) {
+      return dateB.localeCompare(dateA)
+    }
+    const idA = String(a.id || '')
+    const idB = String(b.id || '')
+    if (idA.length !== idB.length) {
+      return idB.length - idA.length
+    }
+    return idB.localeCompare(idA)
+  })
+
+  for (const item of sorted) {
+    const cap = absCents(item.refundableAmount)
+    if (remain <= 0n || cap <= 0n) {
+      allocationMap[String(item.id)] = 0
+      continue
+    }
+    const take = remain <= cap ? remain : cap
+    allocationMap[String(item.id)] = centsToNumber(take)
+    allocated += take
+    remain -= take
+  }
+
+  return {
+    allocationMap,
+    allocatedCents: allocated,
+    remainCents: remain,
+  }
+}

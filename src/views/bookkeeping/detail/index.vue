@@ -349,14 +349,14 @@
         <a-space size="mini" wrap style="justify-content: center">
           <a-tooltip
             v-if="record.linkedDetailId"
-            :content="formatLinkedDetailSummary(record)"
+            :content="record.reimbursePeerSummary || formatLinkedDetailSummary(record)"
             mini
           >
             <a-tag v-if="record.isAdvance === 1" color="green" size="small">
-              已报销 -> {{ record.linkedUserNickname }}
+              {{ record.reimbursePeerSummary || `已报销 -> ${record.linkedUserNickname}` }}
             </a-tag>
             <a-tag v-else-if="record.isReimburseOther === 1" color="blue" size="small">
-              报销 -> {{ record.linkedUserNickname }}
+              {{ record.reimbursePeerSummary || `报销 -> ${record.linkedUserNickname}` }}
             </a-tag>
           </a-tooltip>
           <a-tooltip
@@ -371,10 +371,19 @@
               {{ record.transferPeerSummary || (record.transferDirection === 'OUT' ? '内部转出' : '内部转入') }}
             </a-tag>
           </a-tooltip>
-          <a-tag v-else-if="record.isAdvance === 1" color="orange" size="small">待报销</a-tag>
+          <a-tag v-else-if="record.isAdvance === 1 && record.refundStatus !== 'FULL'" color="orange" size="small">待报销</a-tag>
           <a-tag v-else-if="record.isReimburseOther === 1" color="purple" size="small">待关联</a-tag>
-          <span v-else-if="!record.excludedInScope" class="text-muted">--</span>
+          <span v-else-if="!record.excludedInScope && !hasActiveRefundRelation(record)" class="text-muted">--</span>
 
+          <a-tooltip
+            v-if="hasActiveRefundRelation(record)"
+            :content="resolveRefundTagMeta(record)?.tooltip"
+            mini
+          >
+            <a-tag :color="resolveRefundTagMeta(record)?.color" size="small">
+              {{ resolveRefundTagMeta(record)?.label }}
+            </a-tag>
+          </a-tooltip>
           <a-tooltip
             v-if="record.excludedInScope"
             :content="resolveExcludeReasonText(record.excludeReason)"
@@ -391,10 +400,17 @@
         </div>
       </template>
       <template #amount="{ record }">
-        <span :class="record.amount >= 0 ? 'text-income' : 'text-expense'" style="font-weight: bold">
-          {{ record.amount < 0 ? record.amount.toFixed(2) : `+${record.amount.toFixed(2)}` }}
-        </span>
-        <a-tag v-if="privacyStore.isPrivacyMode && record.hidden === 1" color="orangered" size="small" style="margin-left: 4px">隐</a-tag>
+        <div class="detail-amount-cell">
+          <div>
+            <span :class="record.amount >= 0 ? 'text-income' : 'text-expense'" style="font-weight: bold">
+              {{ record.amount < 0 ? record.amount.toFixed(2) : `+${record.amount.toFixed(2)}` }}
+            </span>
+            <a-tag v-if="privacyStore.isPrivacyMode && record.hidden === 1" color="orangered" size="small" style="margin-left: 4px">隐</a-tag>
+          </div>
+          <div v-if="formatNetAmountHint(record)" class="detail-amount-net-hint">
+            {{ formatNetAmountHint(record) }}
+          </div>
+        </div>
       </template>
       <template #hidden="{ record }">
         <a-tag v-if="record.hidden === 1" color="orangered" size="small">隐藏</a-tag>
@@ -442,6 +458,15 @@
       ref="InternalTransferModalRef"
       :source-detail="currentLinkDetail"
       @link-success="onLinkSuccess"
+    />
+    <RefundLinkModal
+      ref="RefundLinkModalRef"
+      :source-detail="currentLinkDetail"
+      @link-success="onLinkSuccess"
+    />
+    <ReimburseGroupViewModal
+      ref="ReimburseGroupViewModalRef"
+      @unlink-success="onLinkSuccess"
     />
 
     <!-- 关联报销弹窗 -->
@@ -522,8 +547,16 @@ import { useBookkeepingCommonFilters } from '../shared/useBookkeepingCommonFilte
 import AddModal from './AddModal.vue'
 import InternalTransferModal from './InternalTransferModal.vue'
 import QuickTransferDrawer from './QuickTransferDrawer.vue'
+import RefundLinkModal from './RefundLinkModal.vue'
+import ReimburseGroupViewModal from './ReimburseGroupViewModal.vue'
 import ReimburseModal from './ReimburseModal.vue'
 import LinkAdvanceModal from './LinkAdvanceModal.vue'
+import {
+  canLinkRefundForDetail,
+  formatNetAmountHint,
+  hasActiveRefundRelation,
+  resolveRefundTagMeta,
+} from './utils/detailRelationHelper'
 import {
   type DetailResp,
   deleteDetail,
@@ -1471,6 +1504,8 @@ const onDelete = async (record: DetailResp) => {
 const AddModalRef = ref<InstanceType<typeof AddModal>>()
 const QuickTransferDrawerRef = ref<InstanceType<typeof QuickTransferDrawer>>()
 const InternalTransferModalRef = ref<InstanceType<typeof InternalTransferModal>>()
+const RefundLinkModalRef = ref<InstanceType<typeof RefundLinkModal>>()
+const ReimburseGroupViewModalRef = ref<InstanceType<typeof ReimburseGroupViewModal>>()
 const ReimburseModalRef = ref<InstanceType<typeof ReimburseModal>>()
 const LinkAdvanceModalRef = ref<InstanceType<typeof LinkAdvanceModal>>()
 // 当前选中用于关联的明细
@@ -1492,6 +1527,7 @@ function buildPermittedRowActions(record: DetailResp): DetailRowActionItem[] {
   const canList = has.hasPermOr(['bookkeeping:detail:list'])
   const canReimburse = has.hasPermOr(['bookkeeping:detail:reimburse'])
   const canTransfer = has.hasPermOr(['bookkeeping:detail:transfer'])
+  const canRefund = has.hasPermOr(['bookkeeping:detail:refund'])
   const canRemove = has.hasPermOr(['bookkeeping:detail:delete'])
 
   if (canEdit) {
@@ -1520,7 +1556,7 @@ function buildPermittedRowActions(record: DetailResp): DetailRowActionItem[] {
       })
     }
   } else if (record.isAdvance === 1) {
-    if (canReimburse && record.hidden !== 1) {
+    if (canReimburse && record.hidden !== 1 && record.refundStatus !== 'FULL') {
       actions.push({
         key: 'linkReimburse',
         label: '关联报销',
@@ -1528,14 +1564,14 @@ function buildPermittedRowActions(record: DetailResp): DetailRowActionItem[] {
       })
     }
   } else if (record.isReimburseOther === 1) {
-    if (canReimburse && record.hidden !== 1) {
+    if (canReimburse && record.hidden !== 1 && !hasActiveRefundRelation(record)) {
       actions.push({
         key: 'linkAdvance',
         label: '关联垫付',
         onClick: () => onLinkAdvance(record),
       })
     }
-  } else if (canTransfer && record.hidden !== 1) {
+  } else if (canTransfer && record.hidden !== 1 && !hasActiveRefundRelation(record)) {
     actions.push({
       key: 'linkTransfer',
       label: '关联转账',
@@ -1543,6 +1579,21 @@ function buildPermittedRowActions(record: DetailResp): DetailRowActionItem[] {
     })
   }
 
+  // 次级退款冲销动作（支持部分退款后再报销，与报销组并存不互斥）
+  if (canRefund && canLinkRefundForDetail(record)) {
+    actions.push({
+      key: 'linkRefund',
+      label: '关联退款',
+      onClick: () => onLinkRefund(record),
+    })
+  }
+  if (hasActiveRefundRelation(record) && canList) {
+    actions.push({
+      key: 'viewRefund',
+      label: '查看退款',
+      onClick: () => onViewRefund(record),
+    })
+  }
   // 次级解除与删除操作（自动收纳进“更多”下拉菜单）
   if (record.linkedDetailId && canReimburse) {
     actions.push({
@@ -1582,6 +1633,20 @@ const onAdd = () => {
 /** 打开快捷“记转账”双边录入抽屉 */
 const onQuickTransfer = () => {
   QuickTransferDrawerRef.value?.open()
+}
+
+/** 打开退款冲销关联弹窗 */
+async function onLinkRefund(record: DetailResp) {
+  currentLinkDetail.value = record
+  await nextTick()
+  RefundLinkModalRef.value?.open(record)
+}
+
+/** 查看已关联退款冲销组详情（支持组内按组解除） */
+async function onViewRefund(record: DetailResp) {
+  currentLinkDetail.value = record
+  await nextTick()
+  RefundLinkModalRef.value?.openView(record)
 }
 
 /** 打开内部转账关联弹窗 */
@@ -1656,24 +1721,11 @@ async function onLinkAdvance(record: DetailResp) {
  * 同时额外带上 detailId 精确条件，避免同名、同金额、同日期的记录一起命中。
  */
 function onViewLinkedDetail(record: DetailResp) {
-  if (!record.linkedDetailId || !record.linkedUserId || !record.linkedDetailDate) {
-    Message.warning('当前关联明细暂不可查看')
+  if (record.reimburseGroupId || record.linkedDetailId) {
+    ReimburseGroupViewModalRef.value?.open(record)
     return
   }
-
-  const targetRoute = router.resolve({
-    path: '/bookkeeping/detail',
-    query: {
-      from: DETAIL_ROUTE_SOURCE_LINKED_DETAIL,
-      detailId: String(record.linkedDetailId),
-      userId: String(record.linkedUserId),
-      timeMode: 'range',
-      startDate: record.linkedDetailDate,
-      endDate: record.linkedDetailDate,
-    },
-  })
-
-  window.open(targetRoute.href, '_blank', 'noopener')
+  Message.warning('当前关联明细暂不可查看')
 }
 
 /** 关联明细摘要 */
@@ -2156,5 +2208,20 @@ onUnmounted(() => {
 
 .dropdown-action--danger {
   color: rgb(var(--red-6));
+}
+
+.detail-amount-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.detail-amount-net-hint {
+  font-size: 11px;
+  line-height: 1.2;
+  color: rgb(var(--orangered-6));
+  font-weight: 500;
+  white-space: nowrap;
 }
 </style>

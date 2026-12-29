@@ -149,6 +149,20 @@ export interface DetailResp {
   excludedInScope?: boolean
   /** 当前统计口径剔除原因编码 */
   excludeReason?: ScopeExcludeReason
+  /** 已退款冲销金额（正数） */
+  refundedAmount?: number
+  /** 扣除退款后有效净金额（带符号） */
+  effectiveNetAmount?: number
+  /** 退款状态（NONE / PARTIAL / FULL） */
+  refundStatus?: RefundStatus
+  /** 退款冲销摘要文案 */
+  refundPeerSummary?: string
+  /** 关联的有效退款组标识列表 */
+  refundGroupIds?: string[]
+  /** 所属有效报销组标识 */
+  reimburseGroupId?: string
+  /** 报销组对端摘要文案 */
+  reimbursePeerSummary?: string
   remark: string
   hidden: number
   createUserString: string
@@ -360,6 +374,10 @@ export interface ScopeRelationSummaryResp {
   eliminatedTransferGroupCount: number
   eliminatedReimburseAmount: number
   eliminatedReimburseCount: number
+  /** 当前口径已冲销剔除的退款收入总金额 */
+  eliminatedRefundAmount?: number
+  /** 当前口径已冲销剔除的退款收入笔数 */
+  eliminatedRefundCount?: number
 }
 
 /** 内部转账候选查询参数 */
@@ -892,6 +910,12 @@ export interface ReportCalendarDayDetailItemResp {
   transferPeerSummary?: string
   excludedInScope?: boolean
   excludeReason?: ScopeExcludeReason
+  refundedAmount?: number
+  effectiveNetAmount?: number
+  refundStatus?: RefundStatus
+  refundPeerSummary?: string
+  reimburseGroupId?: string
+  reimbursePeerSummary?: string
   userId: string
   userName: string
   amount: number
@@ -905,6 +929,123 @@ export interface ReportCalendarDayDetailResp {
   summary: ReportCalendarDayDetailSummaryResp
   details: ReportCalendarDayDetailItemResp[]
   scope?: StatisticsScope
+}
+
+export type RefundStatus = 'NONE' | 'PARTIAL' | 'FULL'
+
+/** 退款冲销明细候选查询参数 */
+export interface RefundCandidateQuery {
+  sourceDetailId: string | number
+  startDate?: string
+  endDate?: string
+  subjectId?: string | number
+  tagId?: string | number
+  name?: string
+}
+
+/** 退款分摊冲销项 */
+export interface RefundExpenseAllocateItem {
+  detailId: string | number
+  allocatedAmount: number
+}
+
+/** 建立同账户退款冲销关联请求 */
+export interface RefundLinkReq {
+  expenseItems: RefundExpenseAllocateItem[]
+  refundDetailIds: Array<string | number>
+  refundDate?: string
+  remark?: string
+}
+
+/** 新增同账户退款明细并自动关联请求 */
+export interface RefundCreateAndLinkReq {
+  sourceExpenseDetailId?: string | number
+  allocatedAmount?: number
+  expenseItems?: RefundExpenseAllocateItem[]
+  refundDetail: Record<string, any>
+  remark?: string
+}
+
+/** 解除退款冲销关联请求 */
+export interface RefundUnlinkReq {
+  refundGroupId?: string | number
+  detailId?: string | number
+}
+
+/** 退款冲销组明细项响应 */
+export interface RefundGroupItemResp {
+  id: string
+  detailId: string
+  userId: string
+  itemRole: 'EXPENSE' | 'REFUND'
+  detailAbsAmount: number
+  allocatedAmount: number
+  signedAmount: number
+  detailName: string
+  detailDate?: string
+  subjectName?: string
+  tagName?: string
+  paymentAccountName?: string
+}
+
+/** 退款冲销组详情响应 */
+export interface RefundGroupResp {
+  id: string
+  userId: string
+  userNickname: string
+  totalRefundAmount: number
+  refundDate: string
+  status: number
+  remark?: string
+  createTime: string
+  items: RefundGroupItemResp[]
+}
+
+/** 多对一 / 一对多净额报销组关联请求 */
+export interface LinkReimburseGroupReq {
+  advanceDetailIds: Array<string | number>
+  reimburseDetailIds: Array<string | number>
+  reimburseDate?: string
+  remark?: string
+}
+
+/** 新增合并报销单并自动关联多笔垫付请求 */
+export interface CreateReimburseAndLinkGroupReq {
+  advanceDetailIds: Array<string | number>
+  reimburseDetail: Record<string, any>
+  remark?: string
+}
+
+/** 报销组明细项响应 */
+export interface ReimburseGroupItemResp {
+  id: string
+  detailId: string
+  userId: string
+  userNickname: string
+  itemRole: 'ADVANCE' | 'REIMBURSE'
+  settledAmount: number
+  rawAmount: number
+  refundedAmount: number
+  detailName: string
+  detailDate?: string
+  subjectName?: string
+  tagName?: string
+  paymentAccountName?: string
+}
+
+/** 报销组详情响应 */
+export interface ReimburseGroupResp {
+  id: string
+  advanceUserId: string
+  advanceUserNickname: string
+  reimburseUserId: string
+  reimburseUserNickname: string
+  totalAmount: number
+  reimburseDate: string
+  status: number
+  remark?: string
+  createTime: string
+  items: ReimburseGroupItemResp[]
 }
 
 /** 支付账号响应类型 */

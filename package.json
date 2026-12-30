@@ -8,6 +8,8 @@
     "dev": "vite --host",
     "build": "vue-tsc --noEmit && vite build",
     "build:test": "vue-tsc --noEmit && vite build --mode test",
+    "build:fast": "vite build",
+    "build:fast-test": "vite build --mode test",
     "preview": "vite preview --port 5050",
     "typecheck": "vue-tsc --noEmit",
     "version:patch": "node scripts/bump-version.mjs patch",

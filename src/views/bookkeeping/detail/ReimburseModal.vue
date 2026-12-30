@@ -94,9 +94,9 @@
               </div>
             </div>
               
-            <!-- 过滤条件表单 -->
+            <!-- 过滤条件表单（GiForm 内部原地修改属性，使用单向绑定避免给 const filterForm 重新赋值） -->
             <GiForm
-              v-model="filterForm"
+              :model-value="filterForm"
               search
               :columns="queryFormColumns"
               size="small"

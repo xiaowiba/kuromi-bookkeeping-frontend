@@ -7,7 +7,7 @@
     "jsxFragmentFactory": "Fragment",
     "lib": ["ES2020", "DOM"],
     "incremental": true,
-    "tsBuildInfoFile": "./node_modules/.cache/vue-tsc/tsconfig.tsbuildinfo",
+    "tsBuildInfoFile": "./.cache/vue-tsc/tsconfig.tsbuildinfo",
     "baseUrl": ".",
     "module": "ES2020",
     "moduleResolution": "node",
